@@ -27,6 +27,7 @@ from vision_inspection.storage.image_store import ImageStore, ImageStoreError
 from vision_inspection.storage.outbox import Outbox
 from vision_inspection.storage.repository import PostgresRepository
 from vision_inspection.storage.sender import OutboxSender
+from vision_inspection.storage.usb_export import UsbExporter
 from vision_inspection.ui import ports
 from vision_inspection.ui.bridge import ServiceBridge
 from vision_inspection.ui.history_view import HistoryView
@@ -97,8 +98,11 @@ def build_window(config: AppConfig) -> tuple[MainWindow, Callable[[], None]]:
             failed=status.failed,
             disk_free_gb=store.free_gb(),
             disk_label=store.root.drive or str(store.root.anchor),
-            usb_text="-",  # USB 내보내기는 3-7에서 연결한다
+            usb_text=usb.status_text(),
         )
+
+    history = PostgresHistory(config.database)
+    usb = UsbExporter(config.usb.path, store.root, outbox.directory, config.database, history)
 
     def detailed_status() -> ports.DetailedStatus:
         """상태 화면에 보여줄 자세한 정보."""
@@ -118,7 +122,7 @@ def build_window(config: AppConfig) -> tuple[MainWindow, Callable[[], None]]:
             image_root=str(store.root),
             disk_free_gb=store.free_gb(),
             disk_label=store.root.drive or str(store.root.anchor),
-            usb_text="-",
+            usb_text=usb.status_text(),
             recent_problems=tuple(recent_problems(config.logging.dir)),
         )
 
@@ -131,15 +135,15 @@ def build_window(config: AppConfig) -> tuple[MainWindow, Callable[[], None]]:
             return f"아직 DB로 보내지 못한 기록이 {pending}건 있습니다. 모두 전송된 뒤에 수정하세요"
         return None
 
-    history = PostgresHistory(config.database)
     defect_types = _load_defect_types(history)
     view = InspectionView(service, bridge, defect_types, camera_views, load_image)
     history_view = HistoryView(history, defect_types, load_image, edit_blocker)
-    status_view = StatusView(detailed_status, config.alert.outbox_warn_count, config.alert.disk_free_warn_gb)
+    status_view = StatusView(detailed_status, config.alert.outbox_warn_count, config.alert.disk_free_warn_gb, usb)
 
     def shutdown() -> None:
         """종료할 때 스레드와 연결을 정리한다. 대기열에 남은 기록은 다음 실행 때 이어서 보낸다."""
         logger.info("프로그램을 종료합니다")
+        usb.cancel()
         sender.stop()
         manager.stop_all()
         repository.close()

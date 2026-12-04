@@ -6,14 +6,16 @@
 
 from __future__ import annotations
 
+from collections.abc import Callable
 from dataclasses import dataclass
-from datetime import datetime
+from datetime import date, datetime
 from typing import Protocol
 
 import numpy as np
 
 from vision_inspection.domain.history import HistoryFilter, HistoryRow
 from vision_inspection.domain.models import Result
+from vision_inspection.domain.usb import UsbResult
 
 CONNECTED = "connected"
 CONNECTING = "connecting"
@@ -85,4 +87,25 @@ class HistoryPort(Protocol):
 
     def update_review(self, inspection_id: str, result: Result, defect_type: str | None, note: str | None) -> None:
         """사람 판정을 고친다."""
+        ...
+
+
+class UsbPort(Protocol):
+    """상태 화면이 USB 에 요청하는 일. (구현은 storage/usb_export.py, 연결은 app.py)
+    시작할 수 없으면 domain.usb.UsbError 를 낸다. progress 는 다른 스레드에서 불린다."""
+
+    def status_text(self) -> str:
+        """'-'(설정 없음), 'F: 없음', 'F: 연결됨'."""
+        ...
+
+    def backup(self, progress: Callable[[str], None]) -> UsbResult:
+        """이미지, 대기열, DB 덤프를 USB 로 백업한다."""
+        ...
+
+    def export(self, date_from: date, date_to: date, progress: Callable[[str], None]) -> UsbResult:
+        """기간 안의 확정된 검사 이미지와 manifest.csv 를 USB 로 내보낸다."""
+        ...
+
+    def cancel(self) -> None:
+        """실행 중인 작업을 멈추게 한다."""
         ...
