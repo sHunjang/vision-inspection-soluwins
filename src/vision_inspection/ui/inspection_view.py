@@ -592,6 +592,13 @@ class InspectionView(QWidget):
 
     # ------------------------------------------------------------------ 마무리
 
+    def focus_input(self) -> None:
+        """다른 탭에서 돌아왔을 때 입력할 수 있는 곳으로 포커스를 돌린다."""
+        if self._product_edit.isEnabled():
+            self._product_edit.setFocus()
+        else:
+            self.setFocus()
+
     def shutdown(self) -> None:
         """타이머를 멈춘다. 창을 닫을 때 부른다."""
         self._live_timer.stop()

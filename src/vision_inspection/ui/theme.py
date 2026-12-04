@@ -76,6 +76,7 @@ QLabel#message[level="muted"] {{ border-left: 3px solid {p['border']}; color: {p
 
 QLineEdit {{ background: {p['video']}; border: 1px solid {p['border']}; border-radius: 2px;
             padding: 5px 8px; font-family: "{MONO_FAMILY}"; font-size: 14pt; selection-background-color: {p['accent_dim']}; }}
+QLineEdit[compact="true"] {{ font-family: "{FONT_FAMILY}"; font-size: 10pt; padding: 6px 8px; }}
 QLineEdit:focus {{ border-color: {p['accent']}; }}
 QLineEdit:disabled {{ color: {p['muted']}; background: {p['panel']}; }}
 
@@ -91,6 +92,26 @@ QPushButton[primary="true"]:disabled {{ background: #2A3B2F; border-color: #2A3B
 QPushButton[primary="true"]:disabled QLabel {{ color: {p['disabled']}; }}
 QPushButton[active="true"] {{ border-color: {p['ng']}; }}
 QPushButton[active="true"] QLabel[role="name"] {{ color: {p['ng']}; }}
+
+QFrame#navBar {{ background: {p['bg']}; border: none; border-bottom: 1px solid {p['border']}; }}
+QFrame#navBar QLabel {{ background: transparent; }}
+QPushButton#tab {{ border: none; border-bottom: 2px solid transparent; border-radius: 0; min-height: 34px; padding: 0 14px; color: {p['muted']}; background: transparent; }}
+QPushButton#tab:hover {{ color: {p['text']}; }}
+QPushButton#tab:checked {{ color: {p['text']}; border-bottom: 2px solid {p['accent']}; }}
+
+QComboBox, QDateEdit {{ background: {p['video']}; border: 1px solid {p['border']}; border-radius: 2px; padding: 5px 8px; min-height: 22px; }}
+QComboBox:focus, QDateEdit:focus {{ border-color: {p['accent']}; }}
+QComboBox:disabled, QDateEdit:disabled {{ color: {p['disabled']}; background: {p['panel']}; }}
+QComboBox QAbstractItemView {{ background: {p['video']}; border: 1px solid {p['border']}; selection-background-color: {p['accent_dim']}; outline: none; }}
+QCalendarWidget QWidget {{ background: {p['panel']}; }}
+
+QTableWidget {{ background: {p['video']}; border: 1px solid {p['border']}; border-radius: 2px; outline: none; gridline-color: {p['border']}; }}
+QTableWidget::item {{ padding: 0 8px; border: none; }}
+QTableWidget::item:selected {{ background: {p['accent_dim']}; }}
+QHeaderView::section {{ background: {p['panel']}; color: {p['muted']}; border: none; border-bottom: 1px solid {p['border']}; padding: 6px 8px; font-size: 9pt; }}
+QTableCornerButton::section {{ background: {p['panel']}; border: none; }}
+
+QPlainTextEdit {{ background: {p['video']}; border: 1px solid {p['border']}; border-radius: 2px; font-family: "{MONO_FAMILY}"; font-size: 9pt; }}
 
 QListWidget {{ background: {p['video']}; border: 1px solid {p['border']}; border-radius: 2px; outline: none; }}
 QListWidget::item {{ padding: 7px 8px; border: none; }}

@@ -234,3 +234,24 @@ def test_화면을_그려도_오류가_없다(env):
     env.start("PCB-T-010")
     image = env.window.grab()
     assert not image.isNull()
+
+
+def test_탭을_바꾸면_이력과_상태가_열리고_검사로_돌아오면_입력칸에_포커스(env):
+    window = env.window
+    window.show_page(1)
+    assert window.page_index == 1
+    assert env.view._state is ServiceState.IDLE  # 검사 상태는 탭 전환과 무관
+    window.show_page(2)
+    assert window.page_index == 2
+    assert window._status_view.sections["storage"].text("root") != "-"
+    window.show_page(0)
+    assert window.page_index == 0
+    assert env.view._product_edit.hasFocus() or not env.window.isActiveWindow()
+
+
+def test_이력_화면은_DB가_없어도_오류_문구만_보인다(env):
+    env.window.show_page(1)  # 연결할 수 없는 DB 로 조회
+    history = env.window._history_view
+    assert pump(env.app, 100)
+    assert "연결 상태" in history._message.text()
+    assert history._table.rowCount() == 0

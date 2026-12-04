@@ -7,8 +7,13 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
+from datetime import datetime
+from typing import Protocol
 
 import numpy as np
+
+from vision_inspection.domain.history import HistoryFilter, HistoryRow
+from vision_inspection.domain.models import Result
 
 CONNECTED = "connected"
 CONNECTING = "connecting"
@@ -34,3 +39,50 @@ class StatusInfo:
     disk_free_gb: float | None
     disk_label: str  # 예: "D:"
     usb_text: str  # 예: "-" 또는 "F: 연결됨"
+
+
+@dataclass(frozen=True)
+class CameraDetail:
+    """상태 화면의 카메라 1대 정보."""
+
+    face: int
+    state: str
+    last_frame_age_s: float | None  # 마지막 프레임이 몇 초 전인지. 한 번도 못 받았으면 None
+
+
+@dataclass(frozen=True)
+class DetailedStatus:
+    """상태 화면(화면 C)에 보여줄 정보."""
+
+    cameras: tuple[CameraDetail, ...]
+    db_connected: bool | None
+    db_last_success_at: datetime | None
+    db_last_error: str | None
+    pending: int
+    failed: int
+    image_root: str
+    disk_free_gb: float | None
+    disk_label: str
+    usb_text: str
+    recent_problems: tuple[str, ...]  # 최근 경고, 오류 로그 줄
+
+
+class HistoryPort(Protocol):
+    """이력 화면이 DB 에 요청하는 일. (구현은 storage/history_repository.py, 연결은 app.py)
+    실패하면 domain.history.HistoryError 를 낸다."""
+
+    def search(self, f: HistoryFilter) -> list[HistoryRow]:
+        """조건에 맞는 검사 목록."""
+        ...
+
+    def face_paths(self, inspection_id: str) -> dict[int, str]:
+        """검사 1건의 면별 이미지 상대 경로."""
+        ...
+
+    def defect_types(self) -> tuple[tuple[str, str], ...]:
+        """사용 중인 불량 유형 (코드, 이름)."""
+        ...
+
+    def update_review(self, inspection_id: str, result: Result, defect_type: str | None, note: str | None) -> None:
+        """사람 판정을 고친다."""
+        ...
