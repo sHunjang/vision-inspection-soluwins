@@ -80,3 +80,4 @@
 | 2026-12-04 | 3-8: RTSP 카메라 공급원(최신 프레임, 재연결, 끊김 감지), 카메라 점검 스크립트, 상태 화면 재연결 횟수 (`feature/camera-rtsp`) |
 | 2026-12-04 | USB 카메라 지원 추가: `camera.mode: usb`, 장치 번호 설정, USB 장치 찾기 도구 (`feature/camera-usb`) |
 | 2026-12-04 | 3-9: 통합 테스트, 버전 0.1.0, README, 현장 투입 점검표, 릴리스 후보 (`feature/integration-check`, `release/v0.1.0`) |
+| 2026-12-04 | 4단계 준비: 학습 데이터 정제 도구(품질 검사, 면별 학습/시험 폴더), 수집 안내 문서 (`feature/dataset-prep`) |

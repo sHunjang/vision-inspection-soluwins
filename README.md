@@ -28,6 +28,7 @@ python -m vision_inspection
 ## 문서
 - [개발 규칙](docs/dev-rules.md)
 - [현장 투입 점검표](docs/field-checklist.md)
+- [4단계 데이터 수집과 정제 안내](docs/data-collection.md)
 - [코드 안내(파일별 역할)](docs/code-guide.md)
 - [진행 현황](docs/progress.md)
 - [요구사항](docs/requirements.md) · [시장 조사](docs/market-research.md)
