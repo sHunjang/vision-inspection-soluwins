@@ -15,6 +15,7 @@ import cv2
 import numpy as np
 from PySide6.QtWidgets import QApplication, QMessageBox
 
+from vision_inspection import __version__
 from vision_inspection.camera.factory import build_sources
 from vision_inspection.camera.manager import CameraManager
 from vision_inspection.config import AppConfig, ConfigError, load_config
@@ -172,6 +173,7 @@ def run(config_path: Path = DEFAULT_CONFIG_PATH) -> int:
         _show_fatal(str(exc))
         return 2
     setup_logging(config.logging)
+    logger.info("PCB 외관 검사 v%s 를 시작합니다 (카메라 모드: %s)", __version__, config.camera.mode)
 
     try:
         window, _shutdown = build_window(config)
