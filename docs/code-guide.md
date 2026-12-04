@@ -208,6 +208,28 @@ vision-inspection/
 - `domain/defects.py`: 불량 유형 기본 목록(DB 시드와 동일). 3-6에서 DB에서 읽도록 바꿀 예정.
 - **테스트**: `tests/test_ui_inspection.py` (화면 없이 offscreen 모드, 샘플 영상으로 촬영부터 확정까지)
 
+### `src/vision_inspection/ui/` (이력, 상태 화면 - 3-6)
+- `history_view.py` (화면 B): 기간, 제품 ID, 결과(전체/OK/NG/미확정)로 조회하고, 행을 고르면 저장된 5면 이미지(더블클릭 확대)와 현재 판정을 보여준다. 판정 수정(OK/NG, 불량 유형, 메모)을 저장한다. DB 일은 `HistoryPort`로만 한다.
+  - 수정은 **검사 중이거나 DB로 못 보낸 기록(대기열)이 있으면 막는다.** 대기열의 옛 기록이 나중에 도착해 방금 고친 판정을 덮어쓰는 일을 피하기 위해서다.
+  - 조회는 버튼을 누른 즉시 실행한다(별도 스레드 없음). DB가 끊겨 있으면 최대 5초 뒤 오류 문구가 나온다.
+- `status_view.py` (화면 C): 카메라 5대(연결 상태, 마지막 화면 시각), DB(연결, 대기열, 보관 건수, 마지막 성공/오류), 저장소(경로, 디스크 여유), USB, 최근 경고/오류 로그. 읽기 전용. 이 탭이 열려 있을 때만 1초마다 갱신한다.
+- `main_window.py`: 맨 위 탭 줄(검사 F1, 이력 F2, 상태 F3)과 화면 전환. 이력과 상태는 열 때마다 최신 정보로 갱신한다.
+- `ports.py`: `HistoryPort`(화면이 DB에 요청하는 일), `DetailedStatus`, `CameraDetail` 추가.
+
+### `src/vision_inspection/domain/history.py`
+- 이력 조회 조건(`HistoryFilter`), 목록 한 줄(`HistoryRow`), 오류(`HistoryError`). 화면과 저장소가 함께 쓰는 데이터 모양.
+
+### `src/vision_inspection/storage/history_repository.py`
+- **하는 일**: PostgreSQL에서 이력을 읽고(`search`, `face_paths`, `defect_types`), 사람 판정을 고친다(`update_review`). SQL은 이 파일과 `repository.py`에만 있다.
+- **핵심 포인트**: 쓰기용 `PostgresRepository`와 **연결을 따로** 쓴다. 조회가 느려도 재전송이 막히지 않는다. 기간은 PC 현지 날짜로 받아 시간대를 붙여 비교한다. 제품 ID 검색의 `%`, `_`는 글자로 취급한다. 오류는 모두 한국어 `HistoryError`로 바꿔 화면이 그대로 보여준다. 최대 500건.
+- **테스트**: `tests/test_history_repository.py` (임시 PostgreSQL 사용), `tests/test_ui_history_status.py` (가짜 DB로 화면 동작)
+
+### `src/vision_inspection/logging_setup.py` (추가)
+- `recent_problems()`: 오늘 로그 파일 끝부분에서 경고 이상 줄을 20줄 뽑는다. 상태 화면의 "최근 경고, 오류"에 쓴다.
+
+### `src/vision_inspection/app.py` (변경)
+- 시작할 때 DB에서 불량 유형을 읽는다. 읽지 못하면(DB 끊김, 빈 목록) 기본 목록을 쓰고 로그를 남긴다. 검사는 DB 없이도 시작되어야 하기 때문이다. 이력/상태 화면과 수정 차단 규칙(`edit_blocker`)도 여기서 연결한다.
+
 ### `configs/config.example.yaml`
 - 설정 항목의 **견본**. 카메라, DB 접속, 저장 경로, USB, 재시도, 경고 기준, 로그가 있다.
 - 실제 값은 `configs/config.local.yaml`에 적는다. 이 파일은 Git에 올라가지 않는다.
@@ -226,7 +248,7 @@ vision-inspection/
 | `camera/rtsp_source.py` | RTSP 실제 카메라 (읽기 스레드, 최신 프레임, 재연결) | 3-8 |
 | ~~`core/`~~ | 검사 흐름 제어 (화면과 무관) | 3-4 **완료** |
 | ~~`ui/` 검사 화면~~ | PySide6 화면 (카메라와 DB를 직접 호출하지 않음) | 3-5 **완료** |
-| `ui/` 이력, 상태 화면 | 이력 조회, 상태 모니터링 | 3-6 |
+| ~~`ui/` 이력, 상태 화면~~ | 이력 조회, 상태 모니터링 | 3-6 **완료** |
 | `storage/usb_export.py` | USB 백업, 운반 | 3-7 |
 | `inference/` | ONNX Runtime 추론 | 6단계 |
 

@@ -39,8 +39,7 @@ src/vision_inspection/
    ├─ bridge.py           core의 콜백을 Qt 신호로 바꿔주는 얇은 연결부
    ├─ theme.py            색과 글자 스타일 (스타일시트를 파이썬 코드로 생성, 한 파일에서 관리)
    ├─ widgets.py          영상 칸, 제품 ID 입력칸, 단축키 버튼 등 작은 부품
-   ├─ ports.py            화면이 받는 데이터 모양 (CameraView, StatusInfo)
-   └─ main_window.py      창 + 하단 상태 표시줄
+   └─ ports.py            화면이 받는 데이터 모양 (CameraView, StatusInfo, HistoryPort)
 ```
 
 ## 2. 의존 방향 (이 규칙이 구조의 핵심)
