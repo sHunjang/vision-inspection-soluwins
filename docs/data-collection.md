@@ -37,4 +37,4 @@ python scripts\prepare_dataset.py --export ..\vision-data\export\2026-12-01_2026
 
 이 폴더를 Anomalib 의 Folder 데이터로 읽어 면마다 모델을 학습하고 ONNX 로 변환한다. 5단계 시작 전에 PyTorch(`cu128`)를 vision-dev 에 설치한다.
 
-변환한 모델은 프로그램이 읽을 수 있게 `..\vision-models\버전ace1\model.onnx` + `model.json` 형식으로 둔다. 입력과 출력 약속, `model.json` 항목은 `docs/code-guide.md` 의 `inference/` 항목에 있고, 설정 `ai.model_dir` 에 그 폴더를 적으면 켜진다. (프로그램 쪽은 가짜 모델로 이미 검증해 두었다)
+변환한 모델은 프로그램이 읽을 수 있게 `..\vision-models\버전\face1\model.onnx` + `model.json` 형식으로 둔다. 입력과 출력 약속, `model.json` 항목은 `docs/code-guide.md` 의 `inference/` 항목에 있고, 설정 `ai.model_dir` 에 그 폴더를 적으면 켜진다. (프로그램 쪽은 가짜 모델로 이미 검증해 두었다)
