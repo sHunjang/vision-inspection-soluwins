@@ -1,6 +1,6 @@
 """설정(CameraConfig)에 맞는 프레임 공급원 5개를 만든다.
 
-mode 가 file 이면 샘플 영상(FileSource), rtsp 이면 실제 카메라(RtspSource, 3-8에서 구현)를 쓴다.
+mode 가 file 이면 샘플 영상(FileSource), rtsp 이면 실제 카메라(RtspSource)를 쓴다.
 """
 
 from __future__ import annotations
@@ -14,6 +14,7 @@ from vision_inspection.camera.file_source import (
     VIDEO_SUFFIXES,
     FileSource,
 )
+from vision_inspection.camera.rtsp_source import RtspSource, build_rtsp_url
 from vision_inspection.config import CameraConfig
 from vision_inspection.domain.models import NUM_FACES
 
@@ -49,4 +50,15 @@ def build_sources(config: CameraConfig) -> list[FrameSource]:
                 logger.warning("면 %d 샘플이 없습니다: %s", face, path)
             sources.append(FileSource(face, path, fps=SAMPLE_FPS))
         return sources
-    raise NotImplementedError("rtsp 카메라는 3-8단계에서 구현합니다. 지금은 camera.mode 를 file 로 쓰세요")
+    if config.mode == "rtsp":
+        if len(config.hosts) != NUM_FACES:
+            raise ValueError(f"camera.hosts 는 {NUM_FACES}개여야 합니다")
+        return [_rtsp_source(config, face, host) for face, host in enumerate(config.hosts, start=1)]
+    raise ValueError(f"알 수 없는 camera.mode 입니다: {config.mode!r} (rtsp 또는 file)")
+
+
+def _rtsp_source(config: CameraConfig, face: int, host: str) -> RtspSource:
+    """면 1개의 RTSP 공급원. 로그에 쓰는 이름에는 계정과 비밀번호를 넣지 않는다."""
+    url = build_rtsp_url(config.username, config.password, host, config.rtsp_port, config.rtsp_path)
+    safe_name = build_rtsp_url("", "", host, config.rtsp_port, config.rtsp_path)
+    return RtspSource(face, url, safe_name)

@@ -50,6 +50,7 @@ class CameraDetail:
     face: int
     state: str
     last_frame_age_s: float | None  # 마지막 프레임이 몇 초 전인지. 한 번도 못 받았으면 None
+    reconnects: int | None = None  # 재연결 횟수. 알 수 없으면(샘플 공급원) None
 
 
 @dataclass(frozen=True)
