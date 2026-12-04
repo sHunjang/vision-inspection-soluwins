@@ -1,19 +1,22 @@
 # 코드 안내서
 
 코드 리뷰 전에 **어떤 파일이 무슨 역할을 하는지** 먼저 파악하기 위한 문서입니다.
-코드가 추가될 때마다 함께 갱신합니다. (마지막 갱신: 2-2 DB 스키마)
+코드가 추가될 때마다 함께 갱신합니다. (마지막 갱신: 3-0 설정, 로그, 데이터 모양)
 
 ## 폴더 한눈에 보기
 
 ```
 vision-inspection/
 ├─ src/vision_inspection/
+│  ├─ config.py                설정 파일을 읽고 검사한다
+│  ├─ logging_setup.py         로그 파일과 형식을 설정한다
+│  ├─ domain/models.py         검사, 면 이미지, 판정의 데이터 모양
 │  └─ storage/                 저장 계층 (이미지, DB, 대기열)
 │     └─ sql/
 │        ├─ 001_init.sql       표와 규칙을 만든다
 │        └─ 002_roles.sql      프로그램 전용 DB 계정과 권한을 만든다
-├─ tests/
-│  └─ test_db_schema.py        위 SQL이 의도대로 동작하는지 검증한다
+├─ tests/                      각 코드를 검증하는 pytest (test_*.py)
+├─ pyproject.toml              pytest 설정 (src 폴더를 import 경로에 추가)
 ├─ configs/config.example.yaml 설정 예시 (실제 값은 config.local.yaml)
 ├─ scripts/                    환경 확인 스크립트 (check_env.py, check_gpu.py)
 └─ docs/                       문서
@@ -37,11 +40,36 @@ vision-inspection/
 - **핵심 포인트**: 운영 DB나 개발 PC에 설치된 기존 PostgreSQL을 건드리지 않는다. PostgreSQL이 없는 PC에서는 자동으로 건너뛴다.
 - **실행**: `pytest tests\test_db_schema.py`
 
+### `src/vision_inspection/domain/models.py`
+- **하는 일**: 검사 1건(`Inspection`), 면 이미지 1장(`FaceImage`), 판정(`Result`: OK/NG)의 데이터 모양을 정의한다.
+- **핵심 포인트**:
+  - DB 표(`inspections`, `images`)와 1:1로 대응한다.
+  - 잘못된 값은 **만드는 순간** 거부한다: 면 번호 1~5 밖, 절대 경로나 `..` 포함 경로, 빈 제품 ID.
+  - `Inspection.confirm()`은 NG일 때 불량 유형이 없으면 거부한다. OK로 바꾸면 유형을 지운다.
+  - 다른 모듈을 import하지 않는다. 모든 모듈이 가져다 쓴다.
+- **테스트**: `tests/test_domain_models.py`
+
+### `src/vision_inspection/config.py`
+- **하는 일**: `config.local.yaml`을 읽어 타입이 있는 설정 객체(`AppConfig`)로 만든다.
+- **핵심 포인트**:
+  - 항목 누락, 잘못된 타입, 범위 밖 값은 **어느 항목이 문제인지** 한국어로 알리고 `ConfigError`를 낸다.
+  - 예시 파일의 빈칸(`여기에_...`)이나 가짜 주소(`.invalid`)가 남아 있으면 거부한다. (카메라는 `rtsp` 모드일 때만)
+  - 비밀번호와 카메라 계정은 `repr()`에 나오지 않는다. 실수로 로그에 설정 객체를 찍어도 노출되지 않는다.
+- **테스트**: `tests/test_config.py` (예시 파일이 코드와 어긋나지 않는지도 확인)
+
+### `src/vision_inspection/logging_setup.py`
+- **하는 일**: 로그를 파일(하루 단위로 나뉘고 30일 보관)과 콘솔에 동시에 남기도록 설정한다.
+- **핵심 포인트**: 여러 번 호출해도 같은 로그가 두 번 찍히지 않는다. 로그 폴더가 없으면 만든다.
+- **테스트**: `tests/test_logging_setup.py`
+
+### `pyproject.toml`
+- pytest가 `src` 폴더를 찾도록 하는 설정. 패키징 설정은 아직 없다.
+
 ### `src/vision_inspection/storage/__init__.py`
 - 저장 계층 패키지 표시 파일. 아직 코드는 없다. 3단계에서 이미지 저장, DB 쓰기, 대기열 코드가 이 폴더에 들어온다.
 
 ### `configs/config.example.yaml`
-- 설정 항목의 **견본**. DB 접속, 저장 경로, USB, 재시도, 경고 기준이 있다.
+- 설정 항목의 **견본**. 카메라, DB 접속, 저장 경로, USB, 재시도, 경고 기준, 로그가 있다.
 - 실제 값은 `configs/config.local.yaml`에 적는다. 이 파일은 Git에 올라가지 않는다.
 
 ### `scripts/check_env.py`, `scripts/check_gpu.py`
@@ -51,7 +79,7 @@ vision-inspection/
 
 | 모듈 | 역할 | 구현 순서 |
 |---|---|---|
-| `config.py`, `logging_setup.py`, `domain/` | 설정 읽기, 로그, 데이터 모양 | 3-0 |
+| ~~`config.py`, `logging_setup.py`, `domain/`~~ | 설정 읽기, 로그, 데이터 모양 | 3-0 **완료** |
 | `storage/image_store.py` | 이미지 파일 저장 | 3-1 |
 | `storage/outbox.py`, `repository.py`, `sender.py` | 대기열, DB 쓰기, 재전송 | 3-2 |
 | `camera/` | 샘플 영상 공급원(3-3), RTSP 카메라(3-8), 5대 관리 | 3-3, 3-8 |
