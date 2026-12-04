@@ -375,3 +375,11 @@ def test_중지_버튼은_취소를_요청한다(qapp):
     assert view._stop_button.isEnabled()
     view._stop_button.click()
     assert usb.cancelled
+
+
+def test_상태_화면은_재연결_횟수를_보여준다(qapp):
+    info = _detail(cameras=(ports.CameraDetail(1, ports.CONNECTED, 0.1, 3), ports.CameraDetail(2, ports.CONNECTED, 0.1)))
+    view = StatusView(lambda: info, 50, 50)
+    view.refresh()
+    assert "재연결 3회" in view.sections["cameras"].text("cam1")
+    assert "재연결" not in view.sections["cameras"].text("cam2")  # 샘플 공급원처럼 알 수 없으면 표시하지 않는다

@@ -192,10 +192,11 @@ def test_build_sources_missing_samples_still_builds(tmp_path):
     assert len(sources) == 5
 
 
-def test_build_sources_rtsp_not_yet():
-    """rtsp 는 3-8단계에서 구현하므로 지금은 안내와 함께 거부된다."""
-    with pytest.raises(NotImplementedError, match="3-8"):
-        build_sources(_camera_config("rtsp", None))
+def test_build_sources_rtsp_makes_five_sources():
+    """rtsp 모드는 hosts 5개로 RTSP 공급원 5개를 만든다. (연결은 start() 때 하므로 카메라가 없어도 만들어진다)"""
+    sources = build_sources(_camera_config("rtsp", None))
+    assert [s.face for s in sources] == [1, 2, 3, 4, 5]
+    assert all(s.state is SourceState.STOPPED for s in sources)
 
 
 def test_resolve_sample_path_priority(tmp_path):
