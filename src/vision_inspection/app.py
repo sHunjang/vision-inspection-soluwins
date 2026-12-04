@@ -7,6 +7,7 @@ from __future__ import annotations
 
 import logging
 import sys
+import time
 from collections.abc import Callable
 from pathlib import Path
 
@@ -17,17 +18,21 @@ from PySide6.QtWidgets import QApplication, QMessageBox
 from vision_inspection.camera.factory import build_sources
 from vision_inspection.camera.manager import CameraManager
 from vision_inspection.config import AppConfig, ConfigError, load_config
-from vision_inspection.core.inspection_service import InspectionService
+from vision_inspection.core.inspection_service import InspectionService, ServiceState
 from vision_inspection.domain.defects import DEFAULT_DEFECT_TYPES
-from vision_inspection.logging_setup import setup_logging
+from vision_inspection.domain.history import HistoryError
+from vision_inspection.logging_setup import recent_problems, setup_logging
+from vision_inspection.storage.history_repository import PostgresHistory
 from vision_inspection.storage.image_store import ImageStore, ImageStoreError
 from vision_inspection.storage.outbox import Outbox
 from vision_inspection.storage.repository import PostgresRepository
 from vision_inspection.storage.sender import OutboxSender
 from vision_inspection.ui import ports
 from vision_inspection.ui.bridge import ServiceBridge
+from vision_inspection.ui.history_view import HistoryView
 from vision_inspection.ui.inspection_view import InspectionView
 from vision_inspection.ui.main_window import MainWindow
+from vision_inspection.ui.status_view import StatusView
 from vision_inspection.ui.theme import build_stylesheet
 
 logger = logging.getLogger(__name__)
@@ -39,6 +44,16 @@ def _show_fatal(message: str) -> None:
     """시작할 수 없을 때 작업자에게 이유를 보여준다. (콘솔이 없는 환경에서도 보이도록 창으로)"""
     logger.error(message)
     QMessageBox.critical(None, "시작할 수 없습니다", message)
+
+
+def _load_defect_types(history: PostgresHistory) -> tuple[tuple[str, str], ...]:
+    """DB 의 불량 유형을 읽는다. 연결할 수 없거나 비어 있으면 기본 목록을 쓴다. (검사는 DB 없이도 시작되어야 한다)"""
+    try:
+        types = history.defect_types()
+    except HistoryError as exc:
+        logger.warning("불량 유형을 DB에서 읽지 못해 기본 목록을 씁니다: %s", exc)
+        return DEFAULT_DEFECT_TYPES
+    return types or DEFAULT_DEFECT_TYPES
 
 
 def build_window(config: AppConfig) -> tuple[MainWindow, Callable[[], None]]:
@@ -85,7 +100,42 @@ def build_window(config: AppConfig) -> tuple[MainWindow, Callable[[], None]]:
             usb_text="-",  # USB 내보내기는 3-7에서 연결한다
         )
 
-    view = InspectionView(service, bridge, DEFAULT_DEFECT_TYPES, camera_views, load_image)
+    def detailed_status() -> ports.DetailedStatus:
+        """상태 화면에 보여줄 자세한 정보."""
+        sender_status = sender.status
+        now = time.monotonic()
+        cameras = []
+        for source in sources:
+            frame = source.latest_frame()
+            cameras.append(ports.CameraDetail(source.face, source.state.value, frame.age_seconds(now) if frame else None))
+        return ports.DetailedStatus(
+            cameras=tuple(cameras),
+            db_connected=sender_status.connected,
+            db_last_success_at=sender_status.last_success_at,
+            db_last_error=sender_status.last_error,
+            pending=sender_status.pending,
+            failed=sender_status.failed,
+            image_root=str(store.root),
+            disk_free_gb=store.free_gb(),
+            disk_label=store.root.drive or str(store.root.anchor),
+            usb_text="-",
+            recent_problems=tuple(recent_problems(config.logging.dir)),
+        )
+
+    def edit_blocker() -> str | None:
+        """이력에서 판정을 고치면 안 되는 상황이면 그 이유를 돌려준다."""
+        if service.state is not ServiceState.IDLE:
+            return "검사 중에는 판정을 수정할 수 없습니다. 검사 화면에서 먼저 끝내세요"
+        pending = sender.status.pending
+        if pending > 0:
+            return f"아직 DB로 보내지 못한 기록이 {pending}건 있습니다. 모두 전송된 뒤에 수정하세요"
+        return None
+
+    history = PostgresHistory(config.database)
+    defect_types = _load_defect_types(history)
+    view = InspectionView(service, bridge, defect_types, camera_views, load_image)
+    history_view = HistoryView(history, defect_types, load_image, edit_blocker)
+    status_view = StatusView(detailed_status, config.alert.outbox_warn_count, config.alert.disk_free_warn_gb)
 
     def shutdown() -> None:
         """종료할 때 스레드와 연결을 정리한다. 대기열에 남은 기록은 다음 실행 때 이어서 보낸다."""
@@ -93,11 +143,12 @@ def build_window(config: AppConfig) -> tuple[MainWindow, Callable[[], None]]:
         sender.stop()
         manager.stop_all()
         repository.close()
+        history.close()
 
     manager.start_all()
     sender.start()
     window = MainWindow(
-        view, status_info, camera_views,
+        view, history_view, status_view, status_info, camera_views,
         outbox_warn_count=config.alert.outbox_warn_count,
         disk_warn_gb=config.alert.disk_free_warn_gb,
         on_close=shutdown,

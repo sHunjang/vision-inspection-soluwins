@@ -6,7 +6,9 @@
 from __future__ import annotations
 
 import logging
+import re
 from logging.handlers import TimedRotatingFileHandler
+from pathlib import Path
 
 from vision_inspection.config import LoggingConfig
 
@@ -38,3 +40,21 @@ def setup_logging(cfg: LoggingConfig) -> None:
         handler.setFormatter(formatter)
         setattr(handler, _HANDLER_TAG, True)
         root.addHandler(handler)
+
+
+_PROBLEM_LINE = re.compile(r"^\S+ \S+ (WARNING|ERROR|CRITICAL)\s")
+_TAIL_BYTES = 256 * 1024  # 로그 파일 끝에서 이만큼만 읽는다 (큰 파일 전체를 읽지 않기 위함)
+
+
+def recent_problems(log_dir: Path, limit: int = 20) -> list[str]:
+    """오늘 로그 파일에서 경고 이상(WARNING, ERROR, CRITICAL) 줄을 최근 limit 줄 돌려준다. 파일이 없거나 못 읽으면 빈 목록."""
+    path = log_dir / LOG_FILE_NAME
+    try:
+        with path.open("rb") as f:
+            f.seek(0, 2)
+            f.seek(max(0, f.tell() - _TAIL_BYTES))
+            text = f.read().decode("utf-8", errors="replace")
+    except OSError:
+        return []
+    lines = [line for line in text.splitlines() if _PROBLEM_LINE.match(line)]
+    return lines[-limit:]
