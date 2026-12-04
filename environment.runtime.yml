@@ -10,4 +10,5 @@ dependencies:
       - opencv-python
       - PySide6
       - pyyaml
+      - psycopg[binary]
       - onnxruntime
