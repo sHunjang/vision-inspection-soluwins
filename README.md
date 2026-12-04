@@ -19,6 +19,14 @@ python -m vision_inspection
 카메라 없이 해 보려면 샘플 영상을 만들어 `camera.mode: "file"` 로 쓴다: `python scripts\make_sample_media.py D:\vision-data\samples`
 
 점검 도구: `python scripts\check_cameras.py` (카메라 5대 확인, `--scan-usb` 로 USB 장치 번호 찾기)
+### 실행 파일(exe)로 만들기
+
+```powershell
+python scripts\build_exe.py                  # dist\vision-inspection\vision-inspection.exe 생성 (폴더째 복사해서 쓴다)
+dist\vision-inspection\vision-inspection.exe --selftest   # 라이브러리 점검 후 3초 뒤 스스로 종료
+```
+
+exe 는 자기 폴더의 `configs\config.local.yaml` 을 읽는다. 예시 파일(`config.example.yaml`)이 함께 복사된다.
 
 ## 개발
 
