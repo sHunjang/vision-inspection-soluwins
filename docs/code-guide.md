@@ -47,12 +47,18 @@ vision-inspection/
 ### `scripts/check_env.py`, `scripts/check_gpu.py`
 - 0단계에서 만든 환경 확인용. 각각 패키지 설치 상태, GPU 인식 상태를 출력한다.
 
-## 앞으로 추가될 모듈 (계획, `docs/design/overview.md` 참고)
+## 앞으로 추가될 모듈 (계획, 상세는 `docs/design/modules.md`)
 
-| 모듈 | 역할 | 단계 |
+| 모듈 | 역할 | 구현 순서 |
 |---|---|---|
-| `camera/` | 카메라별 읽기 스레드, 최신 프레임, 재연결 | 3-D |
-| `storage/` | 이미지 저장, DB 쓰기, 대기열 재전송, USB 내보내기 | 3-B |
-| `core/` | 검사 흐름 제어 | 3-A |
-| `ui/` | PySide6 화면 (카메라와 DB를 직접 호출하지 않음) | 3-C |
-| `inference/` | ONNX Runtime 추론 | 6 |
+| `config.py`, `logging_setup.py`, `domain/` | 설정 읽기, 로그, 데이터 모양 | 3-0 |
+| `storage/image_store.py` | 이미지 파일 저장 | 3-1 |
+| `storage/outbox.py`, `repository.py`, `sender.py` | 대기열, DB 쓰기, 재전송 | 3-2 |
+| `camera/` | 샘플 영상 공급원(3-3), RTSP 카메라(3-8), 5대 관리 | 3-3, 3-8 |
+| `core/` | 검사 흐름 제어 (화면과 무관) | 3-4 |
+| `ui/` | PySide6 화면 (카메라와 DB를 직접 호출하지 않음) | 3-5, 3-6 |
+| `storage/usb_export.py` | USB 백업, 운반 | 3-7 |
+| `inference/` | ONNX Runtime 추론 | 6단계 |
+
+의존 방향 규칙: `ui → core → camera/storage/inference`, 모든 모듈이 `domain`을 사용.
+`ui`는 카메라와 DB를 직접 부르지 않고, `camera`와 `storage`는 서로를 모른다.
