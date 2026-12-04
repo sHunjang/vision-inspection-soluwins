@@ -68,6 +68,7 @@ class DetailedStatus:
     disk_label: str
     usb_text: str
     recent_problems: tuple[str, ...]  # 최근 경고, 오류 로그 줄
+    ai_text: str = "사용 안 함"  # AI 모델 상태. '오류: ...' 로 시작하면 문제가 있는 것
 
 
 class HistoryPort(Protocol):

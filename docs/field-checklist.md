@@ -20,6 +20,7 @@
   - `database`: 서버 주소, 계정 `vision_app`, 비밀번호, `sslmode` (사내망이면 `prefer` 이상 권장)
   - `storage`: `image_root`, `outbox_dir` (같은 D 또는 E 드라이브)
   - `usb.path`: USB 드라이브 문자 (사용하지 않으면 비워 둔다)
+- [ ] `ai` 항목은 비워 둔다 (v0.1 은 데이터 수집용이다. 모델이 생기면 `ai.model_dir` 에 폴더를 적는다)
 - [ ] `config.local.yaml` 은 Git 에 올라가지 않는다 (올리지 않는다)
 
 ## 3. 카메라 확인

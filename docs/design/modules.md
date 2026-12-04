@@ -28,7 +28,7 @@ src/vision_inspection/
 │  └─ sql/                001_init.sql, 002_roles.sql
 ├─ core/
 │  └─ inspection_service.py   검사 흐름 (촬영 → 저장 → 대기열 → 판정 확정). 화면과 무관
-├─ inference/             (6단계) ONNX Runtime 추론
+├─ inference/             ONNX Runtime 추론 (구조와 연결은 완료, 실제 모델은 5단계)
 │  ├─ base.py             추론기가 지켜야 할 약속
 │  └─ onnx_runtime.py
 └─ ui/

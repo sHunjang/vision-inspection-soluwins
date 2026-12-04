@@ -121,7 +121,7 @@ class StatusView(QWidget):
         for key, title in (("conn", "연결"), ("pending", "대기열"), ("failed", "보관(전송 불가)"), ("success", "마지막 전송 성공"), ("error", "마지막 오류")):
             self._db.add_row(key, title)
         self._storage = _Section("저장소")
-        for key, title in (("root", "이미지 위치"), ("disk", "디스크 여유")):
+        for key, title in (("root", "이미지 위치"), ("disk", "디스크 여유"), ("ai", "AI 모델")):
             self._storage.add_row(key, title)
         self._usb = _Section("USB")
         self._usb.add_row("state", "상태")
@@ -324,6 +324,8 @@ class StatusView(QWidget):
     def _show_storage(self, info: ports.DetailedStatus) -> None:
         """이미지 저장 위치와 디스크 여유."""
         self._storage.set_value("root", info.image_root)
+        ai_level = "error" if info.ai_text.startswith("오류") else ("muted" if info.ai_text == "사용 안 함" else "")
+        self._storage.set_value("ai", info.ai_text, ai_level)
         if info.disk_free_gb is None:
             self._storage.set_value("disk", "-", "muted")
             return
