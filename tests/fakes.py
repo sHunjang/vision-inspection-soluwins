@@ -41,3 +41,49 @@ class FakeRepository:
         if self._script:
             raise self._script.pop(0)
         self.sent.append(inspection)
+
+
+class StaticSource:
+    """정해 둔 프레임과 상태를 그대로 돌려주는 가짜 프레임 공급원. 프레임 나이를 정확히 조절할 때 쓴다."""
+
+    def __init__(self, face: int, frame=None, state=None) -> None:
+        """frame 이 None 이면 아직 화면을 받지 못한 상태다."""
+        from vision_inspection.camera.base import SourceState
+
+        self.face = face
+        self._frame = frame
+        self._state = state if state is not None else SourceState.CONNECTED
+        self.started = False
+        self.stopped = False
+        self.fail_on_start = False
+        self.fail_on_stop = False
+
+    @property
+    def state(self):
+        """설정된 상태."""
+        return self._state
+
+    def latest_frame(self):
+        """설정된 프레임."""
+        return self._frame
+
+    def start(self) -> None:
+        """시작 표시. fail_on_start 이면 오류를 낸다."""
+        if self.fail_on_start:
+            raise RuntimeError("시작 실패 흉내")
+        self.started = True
+
+    def stop(self) -> None:
+        """정지 표시. fail_on_stop 이면 오류를 낸다."""
+        if self.fail_on_stop:
+            raise RuntimeError("정지 실패 흉내")
+        self.stopped = True
+
+
+def make_frame(received_at: float):
+    """주어진 받은 시각을 가진 작은 테스트 프레임."""
+    import numpy as np
+
+    from vision_inspection.camera.base import Frame
+
+    return Frame(image=np.zeros((4, 4, 3), dtype=np.uint8), received_at=received_at, captured_at=NOW)
