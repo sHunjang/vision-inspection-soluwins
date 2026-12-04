@@ -42,6 +42,12 @@ storage:
 usb:
   path: "F:/"
 
+# AI 판정 (5단계 이후). model_dir 을 비우거나 이 항목을 지우면 AI 없이 수집만 한다.
+# model_dir 아래에 face1~face5 폴더(model.onnx, model.json)를 둔다. 없는 면은 AI 판정을 하지 않는다.
+ai:
+  model_dir: ""
+  threads: 0
+
 retry:
   min_seconds: 2
   max_seconds: 60

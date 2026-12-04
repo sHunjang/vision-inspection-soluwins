@@ -107,6 +107,14 @@ class LoggingConfig:
 
 
 @dataclass(frozen=True)
+class AiConfig:
+    """AI 판정 설정. model_dir 이 None 이면 AI 판정을 쓰지 않는다. (v0.1 의 수집 전용 동작)"""
+
+    model_dir: Path | None = None
+    threads: int = 0  # ONNX Runtime 이 쓸 CPU 스레드 수. 0 이면 자동
+
+
+@dataclass(frozen=True)
 class AppConfig:
     """프로그램 전체 설정."""
 
@@ -118,6 +126,7 @@ class AppConfig:
     inspection: InspectionConfig
     alert: AlertConfig
     logging: LoggingConfig
+    ai: AiConfig = AiConfig()
 
 
 def _section(raw: dict[str, Any], name: str) -> dict[str, Any]:
@@ -283,6 +292,22 @@ def _parse_rest(raw: dict[str, Any]) -> tuple[StorageConfig, UsbConfig, RetryCon
     return storage, usb, retry, inspection, alert, logging_cfg
 
 
+def _parse_ai(raw: dict[str, Any]) -> AiConfig:
+    """ai 섹션을 읽는다. 섹션이 없거나 model_dir 이 비어 있으면 AI 를 쓰지 않는다."""
+    section = raw.get("ai")
+    if section is None:
+        return AiConfig()
+    if not isinstance(section, dict):
+        raise ConfigError("설정 'ai' 항목의 형식이 잘못되었습니다")
+    model_dir = section.get("model_dir")
+    if model_dir is not None and not isinstance(model_dir, str):
+        raise ConfigError(f"설정 'ai.model_dir' 는 경로 문자열이어야 합니다 (입력값: {model_dir!r})")
+    threads = section.get("threads", 0)
+    if not isinstance(threads, int) or isinstance(threads, bool) or threads < 0:
+        raise ConfigError(f"설정 'ai.threads' 는 0 이상의 정수여야 합니다 (0 은 자동). 입력값: {threads!r}")
+    return AiConfig(model_dir=Path(model_dir) if model_dir else None, threads=threads)
+
+
 def parse_config(raw: Any) -> AppConfig:
     """yaml 에서 읽은 딕셔너리를 검사해서 AppConfig 로 만든다."""
     if not isinstance(raw, dict):
@@ -297,6 +322,7 @@ def parse_config(raw: Any) -> AppConfig:
         inspection=inspection,
         alert=alert,
         logging=logging_cfg,
+        ai=_parse_ai(raw),
     )
 
 

@@ -18,7 +18,7 @@ import logging
 import threading
 import uuid
 from collections.abc import Callable
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import datetime
 from pathlib import Path
 from typing import Protocol
@@ -26,6 +26,7 @@ from typing import Protocol
 from vision_inspection.camera.manager import Snapshot
 from vision_inspection.config import AlertConfig, InspectionConfig
 from vision_inspection.domain.models import FaceImage, Inspection, Result
+from vision_inspection.inference.base import Inferencer, InferenceResult
 from vision_inspection.storage.image_store import ImageStoreError
 from vision_inspection.storage.outbox import OutboxError
 
@@ -118,9 +119,11 @@ class InspectionService:
         alert_config: AlertConfig,
         on_event: Callable[[ServiceEvent], None] | None = None,
         on_record_queued: Callable[[], None] | None = None,
+        inferencer: Inferencer | None = None,
         clock: Callable[[], datetime] = _local_now,
     ) -> None:
-        """on_event 는 상태 변화와 경고를 받는 함수, on_record_queued 는 기록이 대기열에 들어갈 때마다 불리는 함수(재전송 담당 깨우기)."""
+        """on_event 는 상태 변화와 경고를 받는 함수, on_record_queued 는 기록이 대기열에 들어갈 때마다 불리는 함수(재전송 담당 깨우기),
+        inferencer 는 AI 판정 담당(없으면 AI 판정을 하지 않는다). AI 가 실패해도 촬영과 사람 판정은 계속된다."""
         self._capturer = capturer
         self._images = image_saver
         self._queue = record_queue
@@ -128,6 +131,7 @@ class InspectionService:
         self._alert_config = alert_config
         self._on_event = on_event
         self._on_record_queued = on_record_queued
+        self._inferencer = inferencer
         self._clock = clock
 
         self._lock = threading.Lock()
@@ -254,6 +258,7 @@ class InspectionService:
         if snapshot.problems:
             self._emit(ServiceEvent(self._state, inspection, f"일부 면 없이 촬영합니다. {snapshot.problem_text()}", "warning"))
 
+        ai = self._run_ai(snapshot, inspection)
         for face, frame in sorted(snapshot.frames.items()):
             try:
                 saved = self._images.save(
@@ -266,9 +271,27 @@ class InspectionService:
                 )
             except ImageStoreError as exc:
                 raise CaptureError(f"이미지를 저장하지 못했습니다 (면 {face}): {exc}") from exc
+            if ai is not None and face in ai.verdicts:
+                verdict = ai.verdicts[face]
+                saved = replace(saved, ai_result=verdict.result, ai_score=verdict.score)
             inspection.add_face(saved)
 
         self._queue_record(inspection)  # 이미지가 모두 디스크에 있는 상태에서 기록한다
+
+    def _run_ai(self, snapshot: Snapshot, inspection: Inspection) -> InferenceResult | None:
+        """촬영한 면을 AI 로 판정해 검사 기록에 적는다. 추론기가 없거나 실패하면 None (사람 판정만 진행하고 실패는 화면에 알린다)."""
+        if self._inferencer is None:
+            return None
+        try:
+            result = self._inferencer.predict({face: frame.image for face, frame in snapshot.frames.items()})
+        except Exception:
+            logger.exception("AI 판정에 실패했습니다 (검사 %s). 사람 판정만 진행합니다", inspection.inspection_id)
+            self._emit(ServiceEvent(self._state, inspection, "AI 판정에 실패했습니다. 사람이 판정해 주세요", "warning"))
+            return None
+        inspection.ai_result = result.result
+        inspection.ai_score = result.score
+        inspection.ai_model = result.model_version
+        return result
 
     def _queue_record(self, inspection: Inspection) -> None:
         """기록을 대기열에 쓰고 재전송 담당을 깨운다. 쓰지 못하면 CaptureError."""

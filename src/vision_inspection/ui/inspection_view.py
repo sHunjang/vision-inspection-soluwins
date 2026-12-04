@@ -211,13 +211,16 @@ class InspectionView(QWidget):
         ai = QGridLayout()
         ai.setHorizontalSpacing(14)
         ai.setVerticalSpacing(4)
-        for row, title in enumerate(("AI 판정", "AI 점수")):
+        self._ai_values: dict[str, QLabel] = {}
+        for row, (key, title) in enumerate((("result", "AI 판정"), ("score", "AI 점수"))):
             name = QLabel(title)
             name.setProperty("role", "muted")
             value = QLabel("-")
             value.setProperty("role", "mono")
             ai.addWidget(name, row, 0)
             ai.addWidget(value, row, 1)
+            self._ai_values[key] = value
+        self._ai_values["score"].setToolTip("1.00 이상이면 AI 가 이상으로 봅니다. 면 중 가장 높은 값입니다")
         ai.setColumnStretch(1, 1)
         layout.addLayout(ai)
         layout.addSpacing(6)
@@ -402,6 +405,7 @@ class InspectionView(QWidget):
     def _update_info(self, inspection: Inspection | None) -> None:
         """검사 정보 칸을 채우거나 비운다."""
         values = self._info_values
+        self._update_ai(inspection)
         if inspection is None:
             for label in values.values():
                 label.setText("-")
@@ -410,6 +414,22 @@ class InspectionView(QWidget):
         values["time"].setText(self._format_time(inspection.started_at))
         values["path"].setText(inspection.faces[0].rel_path.rsplit("/", 1)[0] if inspection.faces else "-")
         values["id"].setText(str(inspection.inspection_id)[:8])
+
+    def _update_ai(self, inspection: Inspection | None) -> None:
+        """AI 판정과 점수를 보여준다. 판정이 없으면(AI 미사용, 실패) '-'. NG 만 색을 붙인다."""
+        result, score = self._ai_values["result"], self._ai_values["score"]
+        if inspection is None or inspection.ai_result is None:
+            result.setText("-")
+            score.setText("-")
+            set_level(result, "")
+            return
+        result.setText(inspection.ai_result.value)
+        set_level(result, "error" if inspection.ai_result is Result.NG else "")
+        score.setText(f"{inspection.ai_score:.2f}" if inspection.ai_score is not None else "-")
+
+    def show_notice(self, text: str, level: str = "warning") -> None:
+        """시작할 때 알려야 할 문구(예: AI 모델 오류)를 안내 줄에 보여준다. level: info, warning, error."""
+        self._show_message(text, _MESSAGE_LEVELS.get(level, "muted"))
 
     @staticmethod
     def _format_time(value: datetime) -> str:

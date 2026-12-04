@@ -18,10 +18,12 @@ from PySide6.QtWidgets import QApplication, QMessageBox
 from vision_inspection import __version__
 from vision_inspection.camera.factory import build_sources
 from vision_inspection.camera.manager import CameraManager
-from vision_inspection.config import AppConfig, ConfigError, load_config
+from vision_inspection.config import AiConfig, AppConfig, ConfigError, load_config
 from vision_inspection.core.inspection_service import InspectionService, ServiceState
 from vision_inspection.domain.defects import DEFAULT_DEFECT_TYPES
 from vision_inspection.domain.history import HistoryError
+from vision_inspection.inference.base import Inferencer, ModelError
+from vision_inspection.inference.loader import load_inferencer
 from vision_inspection.logging_setup import recent_problems, setup_logging
 from vision_inspection.storage.history_repository import PostgresHistory
 from vision_inspection.storage.image_store import ImageStore, ImageStoreError
@@ -58,6 +60,20 @@ def _load_defect_types(history: PostgresHistory) -> tuple[tuple[str, str], ...]:
     return types or DEFAULT_DEFECT_TYPES
 
 
+def _load_inferencer(ai: AiConfig) -> tuple[Inferencer | None, str]:
+    """AI 모델을 읽는다. (추론기, 상태 글자). 설정이 없으면 사용 안 함, 모델이 잘못되었으면 AI 없이 계속하고 오류를 알린다.
+    (모델 문제로 데이터 수집이 멈추면 안 되지만, 조용히 AI 가 꺼지면 모르고 지나가므로 화면에 알린다)"""
+    if ai.model_dir is None:
+        return None, "사용 안 함"
+    try:
+        inferencer = load_inferencer(ai.model_dir, ai.threads)
+    except ModelError as exc:
+        logger.error("AI 모델을 사용할 수 없습니다: %s", exc)
+        return None, f"오류: {exc}"
+    faces = ", ".join(str(f) for f in getattr(inferencer, "faces", ()))
+    return inferencer, f"{inferencer.model_version} (면 {faces})"
+
+
 def build_window(config: AppConfig) -> tuple[MainWindow, Callable[[], None]]:
     """설정으로 모든 부품을 만들어 연결하고, (창, 종료 정리 함수)를 돌려준다."""
     sources = build_sources(config.camera)
@@ -67,10 +83,11 @@ def build_window(config: AppConfig) -> tuple[MainWindow, Callable[[], None]]:
     repository = PostgresRepository(config.database)
     sender = OutboxSender(outbox, repository, config.retry)
 
+    inferencer, ai_text = _load_inferencer(config.ai)
     bridge = ServiceBridge()
     service = InspectionService(
         manager, store, outbox, config.inspection, config.alert,
-        on_event=bridge.emit_event, on_record_queued=sender.notify,
+        on_event=bridge.emit_event, on_record_queued=sender.notify, inferencer=inferencer,
     )
 
     def camera_views() -> dict[int, ports.CameraView]:
@@ -125,6 +142,7 @@ def build_window(config: AppConfig) -> tuple[MainWindow, Callable[[], None]]:
             disk_label=store.root.drive or str(store.root.anchor),
             usb_text=usb.status_text(),
             recent_problems=tuple(recent_problems(config.logging.dir)),
+            ai_text=ai_text,
         )
 
     def edit_blocker() -> str | None:
@@ -150,6 +168,8 @@ def build_window(config: AppConfig) -> tuple[MainWindow, Callable[[], None]]:
         repository.close()
         history.close()
 
+    if ai_text.startswith("오류"):
+        view.show_notice(f"AI 판정을 쓸 수 없습니다. 사람 판정만 진행합니다. {ai_text}", "error")
     manager.start_all()
     sender.start()
     window = MainWindow(
