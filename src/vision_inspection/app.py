@@ -13,6 +13,7 @@ from pathlib import Path
 
 import cv2
 import numpy as np
+from PySide6.QtCore import QTimer
 from PySide6.QtWidgets import QApplication, QMessageBox
 
 from vision_inspection import __version__
@@ -41,7 +42,16 @@ from vision_inspection.ui.theme import build_stylesheet
 
 logger = logging.getLogger(__name__)
 
-DEFAULT_CONFIG_PATH = Path(__file__).resolve().parents[2] / "configs" / "config.local.yaml"
+
+def app_root() -> Path:
+    """프로그램 기준 폴더. 소스로 실행하면 저장소 폴더, 빌드한 실행 파일(PyInstaller)이면 실행 파일이 있는 폴더.
+    (설정 파일 configs/config.local.yaml 을 이 폴더 기준으로 찾는다)"""
+    if getattr(sys, "frozen", False):
+        return Path(sys.executable).resolve().parent
+    return Path(__file__).resolve().parents[2]
+
+
+DEFAULT_CONFIG_PATH = app_root() / "configs" / "config.local.yaml"
 
 
 def _show_fatal(message: str) -> None:
@@ -181,8 +191,24 @@ def build_window(config: AppConfig) -> tuple[MainWindow, Callable[[], None]]:
     return window, shutdown
 
 
-def run(config_path: Path = DEFAULT_CONFIG_PATH) -> int:
-    """프로그램을 실행한다. 종료 코드를 돌려준다. (0: 정상, 2: 설정 오류, 3: 시작 실패)"""
+def check_runtime() -> bool:
+    """실행에 필요한 외부 라이브러리가 모두 동작하는지 확인하고 결과를 로그에 남긴다.
+    빌드한 실행 파일에 필요한 부품(OpenCV, ONNX Runtime, PostgreSQL 연결 라이브러리)이 빠지지 않았는지 보는 용도다."""
+    ok = True
+    try:
+        import onnxruntime
+        import psycopg
+
+        logger.info("점검: OpenCV %s, ONNX Runtime %s, psycopg %s (libpq %s)", cv2.__version__, onnxruntime.__version__, psycopg.__version__, psycopg.pq.version())
+    except Exception:
+        logger.exception("점검 실패: 필요한 라이브러리를 사용할 수 없습니다")
+        ok = False
+    return ok
+
+
+def run(config_path: Path = DEFAULT_CONFIG_PATH, selftest_ms: int | None = None) -> int:
+    """프로그램을 실행한다. 종료 코드를 돌려준다. (0: 정상, 2: 설정 오류, 3: 시작 실패, 4: 점검 실패)
+    selftest_ms 가 있으면 라이브러리를 점검하고 창을 띄운 뒤 그 시간(밀리초)이 지나면 스스로 종료한다. (빌드 확인용)"""
     app = QApplication(sys.argv)
     app.setStyleSheet(build_stylesheet())
 
@@ -202,4 +228,8 @@ def run(config_path: Path = DEFAULT_CONFIG_PATH) -> int:
         return 3
 
     window.show()
+    if selftest_ms is not None:
+        if not check_runtime():
+            return 4
+        QTimer.singleShot(selftest_ms, app.quit)
     return app.exec()
