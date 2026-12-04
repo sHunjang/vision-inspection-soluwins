@@ -15,6 +15,7 @@ import psycopg
 import pytest
 import yaml
 from conftest import APP_PASSWORD, APP_USER
+from onnx_helpers import write_face
 from PySide6.QtWidgets import QApplication
 from test_ui_inspection import pump
 
@@ -36,7 +37,7 @@ def qapp():
     return app
 
 
-def _build(tmp_path: Path, db: dict, usb: Path | None):
+def _build(tmp_path: Path, db: dict, usb: Path | None, ai: dict | None = None):
     """설정을 만들어 창을 조립한다. (창, 정리 함수, 설정)을 돌려준다."""
     samples = tmp_path / "samples"
     write_sample_media(samples, count=2)
@@ -46,6 +47,8 @@ def _build(tmp_path: Path, db: dict, usb: Path | None):
     raw["storage"].update(image_root=str(tmp_path / "images"), outbox_dir=str(tmp_path / "outbox"))
     raw["usb"] = {"path": str(usb) if usb else ""}
     raw["retry"].update(min_seconds=0.1, max_seconds=0.5)
+    if ai is not None:
+        raw["ai"] = ai
     raw["logging"].update(dir=str(tmp_path / "logs"))
     config = parse_config(raw)
     window, shutdown = app_mod.build_window(config)
@@ -152,6 +155,67 @@ def test_DB가_끊겨_있어도_검사는_계속되고_기록은_대기열에_�
         window._view._product_edit.setText("E2E-DOWN-2")
         window._view._start()
         assert pump(qapp, 8000, lambda: window._view._state is ServiceState.AWAITING_REVIEW)
+    finally:
+        shutdown()
+        window.close()
+
+
+def _wait_db(app, admin, sql: str, params=(), timeout: int = 8000):
+    """DB 에서 조회 결과가 나올 때까지 기다린다."""
+    result = {}
+
+    def check() -> bool:
+        """결과가 있으면 보관하고 참을 돌려준다."""
+        row = admin.execute(sql, params).fetchone()
+        result["row"] = row
+        return row is not None
+
+    assert pump(app, timeout, check)
+    return result["row"]
+
+
+def test_AI가_NG로_봐도_사람이_OK로_확정하면_둘_다_기록된다(qapp, pg, tmp_path):
+    """AI 판정은 참고용이고 최종 결과는 사람이다. 둘이 다른 경우(과검)도 그대로 남아야 나중에 분석할 수 있다."""
+    models = tmp_path / "models"
+    for face in range(1, 6):
+        write_face(models, face, threshold=1e-6, version="poc-1", size=16)  # 어떤 이미지든 기준을 넘는다 -> NG
+    window, shutdown, _config = _build(tmp_path, pg, None, {"model_dir": str(models)})
+    admin = psycopg.connect(**pg, user="postgres", autocommit=True)
+    try:
+        _inspect(qapp, window, "E2E-AI")
+        view = window._view
+        assert view._ai_values["result"].text() == "NG" and float(view._ai_values["score"].text()) > 1
+        view._on_ok_clicked()  # 사람이 OK 로 확정
+        assert pump(qapp, 5000, lambda: view._state is ServiceState.IDLE)
+        row = _wait_db(
+            qapp, admin,
+            "SELECT ai_result, human_result, ai_model FROM inspections WHERE product_id = 'E2E-AI' AND human_result IS NOT NULL",
+        )
+        assert row == ("NG", "OK", "poc-1")
+        faces = admin.execute(
+            "SELECT count(*), count(i.ai_result), count(i.ai_score) FROM images i JOIN inspections n USING (inspection_id) WHERE n.product_id = 'E2E-AI'"
+        ).fetchone()
+        assert faces == (5, 5, 5)
+        window.refresh_status()
+        assert "poc-1" in window._status_view._provider().ai_text
+    finally:
+        admin.close()
+        shutdown()
+        window.close()
+
+
+def test_모델이_잘못되어도_앱은_수집을_계속하고_오류를_알린다(qapp, tmp_path):
+    models = tmp_path / "models"
+    folder = write_face(models, 1)
+    (folder / "model.json").write_text("{}", encoding="utf-8")  # version 등이 빠진 잘못된 설정
+    window, shutdown, _config = _build(tmp_path, {"host": "127.0.0.1", "port": 1, "dbname": "vision"}, None, {"model_dir": str(models)})
+    try:
+        assert window._status_view._provider().ai_text.startswith("오류")
+        assert "AI 판정을 쓸 수 없습니다" in window._view._message.text()
+        _inspect(qapp, window, "E2E-BADMODEL")
+        assert window._view._ai_values["result"].text() == "-"  # AI 없이도 촬영과 판정은 된다
+        window._view._on_ok_clicked()
+        assert pump(qapp, 5000, lambda: window._view._state is ServiceState.IDLE)
     finally:
         shutdown()
         window.close()

@@ -443,3 +443,90 @@ def test_listener_can_call_service_without_deadlock(tmp_path):
 
     threading.Thread(target=run, daemon=True).start()
     assert done.wait(5), "교착(멈춤) 발생"
+
+
+# ---------- AI 판정 ----------
+
+class FakeInferencer:
+    """정해 둔 판정을 돌려주는 가짜 추론기. fail 이 있으면 그 예외를 낸다."""
+
+    model_version = "fake-v1"
+
+    def __init__(self, raw_by_face: dict[int, float] | None = None, threshold: float = 0.5, fail: Exception | None = None) -> None:
+        """raw_by_face 는 면별 원래 점수."""
+        self.raw = raw_by_face if raw_by_face is not None else {n: 0.1 for n in range(1, 6)}
+        self.threshold = threshold
+        self.fail = fail
+        self.calls = 0
+
+    def predict(self, images):
+        """받은 면 중 점수가 있는 면의 판정을 돌려준다."""
+        from vision_inspection.inference.base import FaceVerdict, InferenceResult
+
+        self.calls += 1
+        if self.fail:
+            raise self.fail
+        assert all(isinstance(img, np.ndarray) for img in images.values())
+        return InferenceResult(self.model_version, {f: FaceVerdict(f, self.raw[f], self.threshold) for f in images if f in self.raw})
+
+
+def _service_with_ai(env, inferencer):
+    """env 의 부품에 추론기를 붙인 서비스."""
+    return InspectionService(
+        env["capturer"], env["store"], env["outbox"], InspectionConfig(False), AlertConfig(50, 1),
+        on_event=env["events"].append, inferencer=inferencer, clock=lambda: CLOCK_TIME,
+    )
+
+
+def test_ai_ok는_검사와_면_기록에_적힌다(env):
+    service = _service_with_ai(env, FakeInferencer())
+    insp = service.start_inspection("P1")
+    assert insp.ai_result is Result.OK and insp.ai_model == "fake-v1"
+    assert insp.ai_score == pytest.approx(0.2)
+    assert all(f.ai_result is Result.OK and f.ai_score == pytest.approx(0.2) for f in insp.faces)
+    (record,) = _records(env["outbox"])
+    assert record.ai_result is Result.OK and record.faces[0].ai_score == pytest.approx(0.2)
+
+
+def test_한_면이라도_이상이면_AI는_NG_점수는_가장_큰_면(env):
+    service = _service_with_ai(env, FakeInferencer({1: 0.1, 2: 0.1, 3: 0.9, 4: 0.1, 5: 0.1}))
+    insp = service.start_inspection("P1")
+    assert insp.ai_result is Result.NG and insp.ai_score == pytest.approx(1.8)
+    by_face = {f.face: f.ai_result for f in insp.faces}
+    assert by_face[3] is Result.NG and by_face[1] is Result.OK
+
+
+def test_ai가_실패해도_촬영은_되고_사람이_판정할_수_있다(env):
+    service = _service_with_ai(env, FakeInferencer(fail=RuntimeError("모델 오류")))
+    insp = service.start_inspection("P1")
+    assert service.state is ServiceState.AWAITING_REVIEW and len(insp.faces) == 5
+    assert insp.ai_result is None and insp.ai_score is None and insp.ai_model is None
+    warnings = [e for e in env["events"] if e.level == "warning" and "AI" in (e.message or "")]
+    assert warnings
+    service.confirm(Result.OK)
+    assert service.state is ServiceState.IDLE
+
+
+def test_추론기가_없으면_AI_값은_비어_있다(env):
+    insp = env["service"].start_inspection("P1")
+    assert insp.ai_result is None and all(f.ai_result is None for f in insp.faces)
+
+
+def test_다시_촬영하면_AI도_다시_판정한다(env):
+    inferencer = FakeInferencer()
+    service = _service_with_ai(env, inferencer)
+    service.start_inspection("P1")
+    insp = service.recapture()
+    assert inferencer.calls == 2 and insp.ai_result is Result.OK
+
+
+def test_일부_면이_빠져도_촬영된_면만_판정한다(tmp_path):
+    from vision_inspection.camera.manager import Snapshot  # noqa: F401
+
+    capturer = FakeCapturer(missing=(2,))
+    service = InspectionService(
+        capturer, ImageStore(tmp_path / "i"), Outbox(tmp_path / "o"), InspectionConfig(True), AlertConfig(50, 1),
+        inferencer=FakeInferencer(), clock=lambda: CLOCK_TIME,
+    )
+    insp = service.start_inspection("P1")
+    assert sorted(f.face for f in insp.faces) == [1, 3, 4, 5] and insp.ai_result is Result.OK

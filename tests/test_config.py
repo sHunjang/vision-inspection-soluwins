@@ -180,3 +180,29 @@ def test_usb_mode_rejects_bad_values(change, message):
     change(raw["camera"])
     with pytest.raises(ConfigError, match=message):
         parse_config(raw)
+
+
+def test_ai_section_is_optional():
+    """ai 섹션이 없거나 model_dir 이 비어 있으면 AI 를 쓰지 않는다."""
+    raw = _valid()
+    raw.pop("ai", None)
+    assert parse_config(raw).ai.model_dir is None
+    raw["ai"] = {"model_dir": ""}
+    assert parse_config(raw).ai.model_dir is None
+
+
+def test_ai_section_reads_model_dir_and_threads():
+    """model_dir 과 threads 를 읽는다."""
+    raw = _valid()
+    raw["ai"] = {"model_dir": "D:/vision-models/v1", "threads": 4}
+    ai = parse_config(raw).ai
+    assert ai.model_dir == Path("D:/vision-models/v1") and ai.threads == 4
+
+
+@pytest.mark.parametrize("ai", [5, {"model_dir": 5}, {"model_dir": "x", "threads": -1}, {"model_dir": "x", "threads": "많이"}, {"threads": True}])
+def test_ai_section_rejects_bad_values(ai):
+    """형식이 잘못된 ai 설정은 거부한다."""
+    raw = _valid()
+    raw["ai"] = ai
+    with pytest.raises(ConfigError, match="ai"):
+        parse_config(raw)
