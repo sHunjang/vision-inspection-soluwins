@@ -19,6 +19,7 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
+from vision_inspection import __version__
 from vision_inspection.core.inspection_service import DISK_BLOCK_GB
 from vision_inspection.ui import ports
 from vision_inspection.ui.history_view import HistoryView
@@ -136,7 +137,7 @@ class MainWindow(QMainWindow):
     ) -> None:
         """view 는 검사 화면, history_view 는 이력 화면, status_view 는 상태 화면, status_provider 는 상태 정보를 돌려주는 함수, camera_views 는 카메라 상태 확인용."""
         super().__init__()
-        self.setWindowTitle(WINDOW_TITLE)
+        self.setWindowTitle(f"{WINDOW_TITLE}  v{__version__}")
         self.setMinimumSize(1280, 720)
         self.resize(1600, 900)
         self._view = view
