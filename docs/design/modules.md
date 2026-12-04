@@ -37,7 +37,10 @@ src/vision_inspection/
    ├─ history_view.py     화면 B (이력)
    ├─ status_view.py      화면 C (상태, 설정)
    ├─ bridge.py           core의 콜백을 Qt 신호로 바꿔주는 얇은 연결부
-   └─ theme.qss           색과 글자 스타일 (한 파일에서 관리)
+   ├─ theme.py            색과 글자 스타일 (스타일시트를 파이썬 코드로 생성, 한 파일에서 관리)
+   ├─ widgets.py          영상 칸, 제품 ID 입력칸, 단축키 버튼 등 작은 부품
+   ├─ ports.py            화면이 받는 데이터 모양 (CameraView, StatusInfo)
+   └─ main_window.py      창 + 하단 상태 표시줄
 ```
 
 ## 2. 의존 방향 (이 규칙이 구조의 핵심)
@@ -146,4 +149,4 @@ DB 표(`inspections`, `images`)와 1:1로 대응하게 만들어 변환이 단�
 | 제품 식별 방식 | `product_id`는 문자열. 입력은 `core`가 받는 함수 하나로 한정 |
 | 촬영 트리거 | `core.start_inspection()` 호출 한 곳. 키, 센서, 버튼이 모두 이 함수를 부른다 |
 | 면별 검사 항목 | 3단계에서는 면별 판정을 하지 않음. 6단계에서 `inference`와 함께 확정 |
-| 해상도, 터치 | `theme.qss`와 `ui/`에서만 조정 |
+| 해상도, 터치 | `theme.py`와 `ui/`에서만 조정 |
