@@ -1,0 +1,13 @@
+# 배포용 환경: 서버 PC에서 실행에 필요한 최소 구성 (PyTorch 없음)
+name: vision-run
+channels:
+  - conda-forge
+dependencies:
+  - python=3.11
+  - pip
+  - pip:
+      - numpy
+      - opencv-python
+      - PySide6
+      - pyyaml
+      - onnxruntime
