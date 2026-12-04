@@ -1,0 +1,17 @@
+# 개발용 환경: 개발, 테스트, 변환 도구 포함
+# 5단계에서 PyTorch, Anomalib를 이 환경에 추가한다
+name: vision-dev
+channels:
+  - conda-forge
+dependencies:
+  - python=3.11
+  - pip
+  - pip:
+      - numpy
+      - opencv-python
+      - PySide6
+      - pyyaml
+      - onnx
+      - onnxruntime
+      - pytest
+      - ruff
