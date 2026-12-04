@@ -24,6 +24,10 @@ retry:
   min_seconds: 2
   max_seconds: 60
 
+inspection:
+  # true 이면 카메라 일부가 끊겨도 촬영할 수 있다 (면 누락 기록). 기본은 false
+  allow_missing_faces: false
+
 alert:
   outbox_warn_count: 50
   disk_free_warn_gb: 50
