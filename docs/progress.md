@@ -20,7 +20,7 @@
 |---|---|---|---|
 | 2-1 | 설계 개요 (용어, 데이터 흐름, 재시도, USB) | 완료 | `docs/design/overview.md` |
 | 2-2 | DB 스키마 (PostgreSQL) | 완료, 테스트 17개 통과 | `docs/design/db-schema.md` |
-| 2-3 | 화면 와이어프레임 | 예정 | |
+| 2-3 | 화면 와이어프레임 | 완료 | `docs/design/ui-wireframe.md` |
 | 2-4 | 모듈 구조 | 예정 | |
 
 ## 확정된 결정
@@ -49,3 +49,4 @@
 | 2026-12-04 | 시장 조사, 요구사항 초안 (`feature/requirements-doc`) |
 | 2026-12-04 | 설계 개요, PostgreSQL 반영, 설정 예시 확장 (`feature/design-overview`) |
 | 2026-12-04 | DB 스키마 SQL, 검증 테스트 (`feature/design-db`) |
+| 2026-12-04 | 화면 설계 (`feature/design-ui`) |
