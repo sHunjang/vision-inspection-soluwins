@@ -1,6 +1,6 @@
 """설정(CameraConfig)에 맞는 프레임 공급원 5개를 만든다.
 
-mode 가 file 이면 샘플 영상(FileSource), rtsp 이면 실제 카메라(RtspSource)를 쓴다.
+mode 가 file 이면 샘플 영상(FileSource), rtsp 이면 IP 카메라(RtspSource), usb 이면 USB 카메라(UsbSource)를 쓴다.
 """
 
 from __future__ import annotations
@@ -15,6 +15,7 @@ from vision_inspection.camera.file_source import (
     FileSource,
 )
 from vision_inspection.camera.rtsp_source import RtspSource, build_rtsp_url
+from vision_inspection.camera.usb_source import UsbSource
 from vision_inspection.config import CameraConfig
 from vision_inspection.domain.models import NUM_FACES
 
@@ -54,7 +55,14 @@ def build_sources(config: CameraConfig) -> list[FrameSource]:
         if len(config.hosts) != NUM_FACES:
             raise ValueError(f"camera.hosts 는 {NUM_FACES}개여야 합니다")
         return [_rtsp_source(config, face, host) for face, host in enumerate(config.hosts, start=1)]
-    raise ValueError(f"알 수 없는 camera.mode 입니다: {config.mode!r} (rtsp 또는 file)")
+    if config.mode == "usb":
+        if len(config.usb_devices) != NUM_FACES:
+            raise ValueError(f"camera.usb_devices 는 {NUM_FACES}개여야 합니다")
+        return [
+            UsbSource(face, index, config.usb_width, config.usb_height, config.usb_fps)
+            for face, index in enumerate(config.usb_devices, start=1)
+        ]
+    raise ValueError(f"알 수 없는 camera.mode 입니다: {config.mode!r} (rtsp, usb, file)")
 
 
 def _rtsp_source(config: CameraConfig, face: int, host: str) -> RtspSource:
