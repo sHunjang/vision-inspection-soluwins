@@ -101,7 +101,7 @@ def test_missing_section():
         (lambda r: r["database"].update(port=70000), "1~65535"),
         (lambda r: r["database"].update(sslmode="maybe"), "sslmode"),
         (lambda r: r["camera"].update(hosts=["a", "b"]), "camera.hosts"),
-        (lambda r: r["camera"].update(mode="usb"), "camera.mode"),
+        (lambda r: r["camera"].update(mode="bluetooth"), "camera.mode"),
         (lambda r: r["camera"].update(max_frame_age_ms=0), "max_frame_age_ms"),
         (lambda r: r["retry"].update(min_seconds=10, max_seconds=5), "retry.max_seconds"),
         (lambda r: r["inspection"].update(allow_missing_faces="yes"), "allow_missing_faces"),
@@ -132,3 +132,51 @@ def test_usb_optional():
     assert parse_config(raw).usb.path is None
     del raw["usb"]
     assert parse_config(raw).usb.path is None
+
+
+def _usb_raw() -> dict:
+    """USB 모드 설정. (주소, 계정은 없어도 된다)"""
+    raw = _valid()
+    for key in ("username", "password", "hosts", "rtsp_port", "rtsp_path"):
+        raw["camera"].pop(key)
+    raw["camera"].update(mode="usb", usb_devices=[2, 0, 1, 3, 4], usb_width=1280, usb_height=720, usb_fps=30)
+    return raw
+
+
+def test_usb_mode_reads_devices_and_video_settings():
+    """usb 모드는 주소와 계정 없이 장치 번호 5개와 영상 설정을 읽는다."""
+    cam = parse_config(_usb_raw()).camera
+    assert cam.mode == "usb" and cam.usb_devices == (2, 0, 1, 3, 4)
+    assert (cam.usb_width, cam.usb_height, cam.usb_fps) == (1280, 720, 30)
+    assert cam.hosts == ()
+
+
+def test_usb_mode_defaults_to_camera_defaults():
+    """영상 설정을 적지 않으면 0(카메라 기본값)이다."""
+    raw = _usb_raw()
+    for key in ("usb_width", "usb_height", "usb_fps"):
+        raw["camera"].pop(key)
+    cam = parse_config(raw).camera
+    assert (cam.usb_width, cam.usb_height, cam.usb_fps) == (0, 0, 0)
+
+
+@pytest.mark.parametrize(
+    "change,message",
+    [
+        (lambda c: c.pop("usb_devices"), "usb_devices"),
+        (lambda c: c.update(usb_devices=[0, 1, 2, 3]), "usb_devices"),
+        (lambda c: c.update(usb_devices=[0, 1, 2, 3, 3]), "usb_devices"),
+        (lambda c: c.update(usb_devices=[0, 1, 2, 3, -1]), "usb_devices"),
+        (lambda c: c.update(usb_devices=[0, 1, 2, 3, "4"]), "usb_devices"),
+        (lambda c: c.update(usb_devices=[0, 1, 2, 3, True]), "usb_devices"),
+        (lambda c: c.update(usb_width=0), "함께"),
+        (lambda c: c.update(usb_fps=-5), "usb_fps"),
+        (lambda c: c.update(usb_width="넓게"), "usb_width"),
+    ],
+)
+def test_usb_mode_rejects_bad_values(change, message):
+    """장치 번호가 5개가 아니거나 겹치거나 음수이면, 영상 설정이 잘못되면 거부한다."""
+    raw = _usb_raw()
+    change(raw["camera"])
+    with pytest.raises(ConfigError, match=message):
+        parse_config(raw)

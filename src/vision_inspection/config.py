@@ -21,7 +21,7 @@ logger = logging.getLogger(__name__)
 
 PLACEHOLDER_PREFIX = "여기에_"  # config.example.yaml 의 빈칸 표시
 PLACEHOLDER_HOST_SUFFIX = ".invalid"  # 예시용 가짜 주소
-VALID_CAMERA_MODES = ("rtsp", "file")
+VALID_CAMERA_MODES = ("rtsp", "usb", "file")
 VALID_SSL_MODES = ("disable", "allow", "prefer", "require", "verify-ca", "verify-full")
 VALID_LOG_LEVELS = ("DEBUG", "INFO", "WARNING", "ERROR", "CRITICAL")
 
@@ -42,6 +42,10 @@ class CameraConfig:
     rtsp_path: str
     max_frame_age_ms: int
     sample_dir: Path | None
+    usb_devices: tuple[int, ...] = ()  # mode 가 usb 일 때: 면 1~5번의 USB 장치 번호
+    usb_width: int = 0  # 0 이면 카메라 기본값
+    usb_height: int = 0
+    usb_fps: int = 0
 
 
 @dataclass(frozen=True)
@@ -159,14 +163,17 @@ def _parse_camera(raw: dict[str, Any]) -> CameraConfig:
     if mode not in VALID_CAMERA_MODES:
         raise ConfigError(f"설정 'camera.mode' 는 {VALID_CAMERA_MODES} 중 하나여야 합니다 (입력값: {mode!r})")
 
+    max_age = _get(s, "camera", "max_frame_age_ms", int)
+    _positive(max_age, "camera.max_frame_age_ms")
+    if mode == "usb":
+        return _parse_usb_camera(s, max_age)
+
     hosts = _get(s, "camera", "hosts", list)
     if len(hosts) != NUM_FACES or not all(isinstance(h, str) and h for h in hosts):
         raise ConfigError(f"설정 'camera.hosts' 는 비어 있지 않은 주소 {NUM_FACES}개여야 합니다")
 
     username = _get(s, "camera", "username", str)
     password = _get(s, "camera", "password", str)
-    max_age = _get(s, "camera", "max_frame_age_ms", int)
-    _positive(max_age, "camera.max_frame_age_ms")
     sample_dir_raw = s.get("sample_dir")
 
     if mode == "rtsp":  # 실제 카메라를 쓸 때만 계정과 주소가 진짜여야 한다
@@ -187,6 +194,31 @@ def _parse_camera(raw: dict[str, Any]) -> CameraConfig:
         rtsp_path=_get(s, "camera", "rtsp_path", str),
         max_frame_age_ms=max_age,
         sample_dir=Path(sample_dir_raw) if sample_dir_raw else None,
+    )
+
+
+def _parse_usb_camera(s: dict[str, Any], max_age: int) -> CameraConfig:
+    """mode 가 usb 일 때의 camera 섹션. 주소와 계정은 필요 없고 장치 번호 5개가 필요하다."""
+    devices = _get(s, "camera", "usb_devices", list)
+    if (
+        len(devices) != NUM_FACES
+        or not all(isinstance(d, int) and not isinstance(d, bool) and d >= 0 for d in devices)
+        or len(set(devices)) != NUM_FACES
+    ):
+        raise ConfigError(f"설정 'camera.usb_devices' 는 서로 다른 0 이상의 정수(장치 번호) {NUM_FACES}개여야 합니다")
+    sizes = {}
+    for key in ("usb_width", "usb_height", "usb_fps"):
+        value = s.get(key, 0)
+        if not isinstance(value, int) or isinstance(value, bool) or value < 0:
+            raise ConfigError(f"설정 'camera.{key}' 는 0 이상의 정수여야 합니다 (0 은 카메라 기본값). 입력값: {value!r}")
+        sizes[key] = value
+    if (sizes["usb_width"] > 0) != (sizes["usb_height"] > 0):
+        raise ConfigError("설정 'camera.usb_width' 와 'camera.usb_height' 는 함께 입력하거나 함께 비워야 합니다")
+    sample_dir_raw = s.get("sample_dir")
+    return CameraConfig(
+        mode="usb", username="", password="", hosts=(), rtsp_port=0, rtsp_path="", max_frame_age_ms=max_age,
+        sample_dir=Path(sample_dir_raw) if sample_dir_raw else None,
+        usb_devices=tuple(devices), usb_width=sizes["usb_width"], usb_height=sizes["usb_height"], usb_fps=sizes["usb_fps"],
     )
 
 

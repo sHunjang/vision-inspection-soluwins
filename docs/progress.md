@@ -78,3 +78,4 @@
 | 2026-12-04 | 3-6: 이력 조회/판정 수정, 상태 화면, 탭(F1~F3), 불량 유형을 DB에서 읽기 (`feature/ui-history-status`) |
 | 2026-12-04 | 3-7: USB 백업(이미지, 대기열, DB 덤프), 기간 내보내기(manifest.csv), 상태 화면 USB 버튼 (`feature/usb-export`) |
 | 2026-12-04 | 3-8: RTSP 카메라 공급원(최신 프레임, 재연결, 끊김 감지), 카메라 점검 스크립트, 상태 화면 재연결 횟수 (`feature/camera-rtsp`) |
+| 2026-12-04 | USB 카메라 지원 추가: `camera.mode: usb`, 장치 번호 설정, USB 장치 찾기 도구 (`feature/camera-usb`) |

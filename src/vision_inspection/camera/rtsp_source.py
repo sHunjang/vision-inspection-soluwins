@@ -66,7 +66,9 @@ def open_capture(url: str) -> cv2.VideoCapture:
 
 
 class RtspSource:
-    """RTSP 카메라 1대. start() 로 읽기 스레드를 시작하고 stop() 으로 끝낸다."""
+    """RTSP 카메라 1대. start() 로 읽기 스레드를 시작하고 stop() 으로 끝낸다. (USB 카메라 UsbSource 가 이 동작을 그대로 물려받는다)"""
+
+    _THREAD_PREFIX = "rtsp-source"
 
     def __init__(
         self,
@@ -128,7 +130,7 @@ class RtspSource:
             return
         self._stop.clear()
         self._set_state(SourceState.CONNECTING)
-        self._thread = threading.Thread(target=self._run, name=f"rtsp-source-{self.face}", daemon=True)
+        self._thread = threading.Thread(target=self._run, name=f"{self._THREAD_PREFIX}-{self.face}", daemon=True)
         self._thread.start()
 
     def stop(self) -> None:
