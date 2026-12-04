@@ -194,6 +194,20 @@ vision-inspection/
 ### `src/vision_inspection/storage/__init__.py`
 - 저장 계층 패키지 표시 파일.
 
+### `src/vision_inspection/app.py`, `__main__.py`
+- **하는 일**: 프로그램을 **조립**하는 유일한 곳. 설정을 읽어 카메라, 저장, 대기열, 재전송, 검사 흐름, 화면을 만들어 서로 연결한다. `python -m vision_inspection [--config 경로]`로 실행한다.
+- **핵심 포인트**: `camera`, `storage`, `core`, `ui`를 모두 아는 곳은 여기뿐이다. 화면에 필요한 "카메라 영상", "저장 이미지 읽기", "상태 정보"는 여기서 함수로 만들어 넘긴다. 설정 오류는 종료 코드 2, 시작 실패는 3과 함께 창으로 이유를 보여 준다.
+
+### `src/vision_inspection/ui/` (검사 화면)
+- `theme.py`: 색(팔레트), 글꼴, 전체 스타일시트. 색은 의미가 있을 때만(OK 초록, NG 빨강, 경고 노랑, 선택 파랑) 쓴다.
+- `ports.py`: 화면이 받는 데이터 모양(`CameraView`, `StatusInfo`). 화면이 camera, storage를 import 하지 않게 하는 경계.
+- `widgets.py`: `VideoTile`(영상 칸), `ProductEdit`(Space를 단축키로 넘기는 입력칸), `ShortcutButton`(이름 + 키 표시 버튼), `CameraDots`(카메라 5개 점).
+- `bridge.py`: core의 알림(다른 스레드)을 Qt 신호(메인 스레드)로 바꾸고, 오래 걸리는 촬영을 백그라운드로 돌린다.
+- `inspection_view.py`: 검사 화면. 보여주고 입력만 받는다. 촬영 시작/확정/수정/취소는 모두 `InspectionService`를 부른다. 조작: Space 촬영, Enter 확정, N NG, 1~5 불량 유형, Esc, Ctrl+Z 직전 수정, R 다시 촬영, Alt+1~5 확대.
+- `main_window.py`: 창과 하단 상태 표시줄(카메라, DB, 대기 건수, 디스크, USB). 1초마다 갱신하고, 이상일 때만 색이 붙는다. 창을 닫으면 스레드를 정리한다.
+- `domain/defects.py`: 불량 유형 기본 목록(DB 시드와 동일). 3-6에서 DB에서 읽도록 바꿀 예정.
+- **테스트**: `tests/test_ui_inspection.py` (화면 없이 offscreen 모드, 샘플 영상으로 촬영부터 확정까지)
+
 ### `configs/config.example.yaml`
 - 설정 항목의 **견본**. 카메라, DB 접속, 저장 경로, USB, 재시도, 경고 기준, 로그가 있다.
 - 실제 값은 `configs/config.local.yaml`에 적는다. 이 파일은 Git에 올라가지 않는다.
@@ -211,7 +225,8 @@ vision-inspection/
 | ~~`camera/` 샘플 공급원, 5대 관리~~ | 샘플 영상 공급원, 5대 관리 | 3-3 **완료** |
 | `camera/rtsp_source.py` | RTSP 실제 카메라 (읽기 스레드, 최신 프레임, 재연결) | 3-8 |
 | ~~`core/`~~ | 검사 흐름 제어 (화면과 무관) | 3-4 **완료** |
-| `ui/` | PySide6 화면 (카메라와 DB를 직접 호출하지 않음) | 3-5, 3-6 |
+| ~~`ui/` 검사 화면~~ | PySide6 화면 (카메라와 DB를 직접 호출하지 않음) | 3-5 **완료** |
+| `ui/` 이력, 상태 화면 | 이력 조회, 상태 모니터링 | 3-6 |
 | `storage/usb_export.py` | USB 백업, 운반 | 3-7 |
 | `inference/` | ONNX Runtime 추론 | 6단계 |
 
