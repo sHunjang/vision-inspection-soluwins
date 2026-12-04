@@ -183,7 +183,7 @@ vision-inspection/
 - **테스트**: `tests/test_camera_manager.py` (실제 샘플 공급원 5개로 "한 대 끊김 → 그 면만 빠짐 → 복구" 흐름도 확인)
 
 ### `src/vision_inspection/camera/factory.py`
-- **하는 일**: `camera.mode`가 `file`이면 `sample_dir/face1~5`에서 샘플 공급원 5개를 만든다. `rtsp`는 3-8에서 구현하므로 지금은 안내 메시지와 함께 거부한다.
+- **하는 일**: `camera.mode`가 `file`이면 `sample_dir/face1~5`에서 샘플 공급원 5개를 만든다. `rtsp`이면 `hosts` 5개로 `RtspSource` 5개를 만든다. 로그용 이름에는 계정을 넣지 않는다.
 
 ### `src/vision_inspection/camera/sample_media.py`, `scripts/make_sample_media.py`
 - **하는 일**: 카메라 없이 개발할 수 있도록 가짜 PCB 그림(기판, 부품, 나사 구멍, 스티커)을 만든다. 실제 제품 사진이 아니다.
@@ -230,6 +230,21 @@ vision-inspection/
 ### `src/vision_inspection/app.py` (변경)
 - 시작할 때 DB에서 불량 유형을 읽는다. 읽지 못하면(DB 끊김, 빈 목록) 기본 목록을 쓰고 로그를 남긴다. 검사는 DB 없이도 시작되어야 하기 때문이다. 이력/상태 화면과 수정 차단 규칙(`edit_blocker`)도 여기서 연결한다.
 
+### `src/vision_inspection/camera/rtsp_source.py` (3-8)
+- **하는 일**: IP 카메라 1대에서 RTSP로 프레임을 받는다. `FileSource`와 같은 약속(`FrameSource`)을 지키므로 나머지 코드는 어느 쪽인지 모른다.
+- **핵심 포인트 (RTSP의 '지연된 화면' 문제)**:
+  - 읽기 스레드가 쉬지 않고 읽어서 버퍼를 비우고 **가장 최근 1장만** 보관한다. 프레임마다 받은 시각을 붙이고, `CameraManager`가 오래된 프레임을 거부한다.
+  - 읽기 자체가 멈춰도(케이블 빠짐 등) 3초 동안 새 프레임이 없으면 상태를 '끊김'으로 알린다.
+  - 끊기면 1초에서 10초까지 간격을 늘리며 재연결한다. 재연결 횟수는 상태 화면에 나온다. 한 대의 문제는 다른 카메라에 영향을 주지 않는다.
+  - FFmpeg 옵션: TCP로 받고, 연결과 읽기는 5초 안에 안 되면 포기한다.
+- **보안**: 계정과 비밀번호는 접속 주소 안에만 있다. 로그, `repr`, 화면에는 계정 없는 주소만 쓴다. 비밀번호의 특수문자는 주소 규칙에 맞게 인코딩한다.
+- **테스트**: `tests/test_rtsp_source.py` (가짜 읽기 도구로 연결, 끊김, 재연결, 읽기 멈춤, 비밀번호 노출 여부. 영상 파일을 같은 FFmpeg 경로로 여는 실물 확인 1개)
+- **한계**: 실제 카메라로는 아직 확인하지 못했다. 현장에서 `scripts\check_cameras.py`로 먼저 확인한다.
+
+### `scripts/check_cameras.py`
+- **하는 일**: 설정 파일의 카메라 5대에 연결해 상태, 화면 크기, 초당 프레임 수를 보여주고 사진을 저장한다. 주소와 계정은 출력하지 않는다.
+- **사용법**: `python scripts\check_cameras.py --seconds 10 --out ..\vision-data\camera-check` (설정은 `configs\config.local.yaml`)
+
 ### `src/vision_inspection/storage/usb_export.py`, `domain/usb.py` (3-7)
 - **하는 일**: 사람이 상태 화면의 버튼을 눌렀을 때만 실행된다. 검사와 별개이고 검사를 막지 않는다.
   - **백업(A)**: 이미지 폴더, 대기열 폴더(`_failed` 포함), `pg_dump` 결과를 `USB:/vision-backup/`(`images/`, `outbox/`, `db/`)로 복사한다.
@@ -264,7 +279,7 @@ vision-inspection/
 | ~~`storage/image_store.py`~~ | 이미지 파일 저장 | 3-1 **완료** |
 | ~~`storage/outbox.py`, `records.py`, `repository.py`, `sender.py`~~ | 대기열, DB 쓰기, 재전송 | 3-2 **완료** |
 | ~~`camera/` 샘플 공급원, 5대 관리~~ | 샘플 영상 공급원, 5대 관리 | 3-3 **완료** |
-| `camera/rtsp_source.py` | RTSP 실제 카메라 (읽기 스레드, 최신 프레임, 재연결) | 3-8 |
+| ~~`camera/rtsp_source.py`~~ | RTSP 실제 카메라 (읽기 스레드, 최신 프레임, 재연결) | 3-8 **완료** |
 | ~~`core/`~~ | 검사 흐름 제어 (화면과 무관) | 3-4 **완료** |
 | ~~`ui/` 검사 화면~~ | PySide6 화면 (카메라와 DB를 직접 호출하지 않음) | 3-5 **완료** |
 | ~~`ui/` 이력, 상태 화면~~ | 이력 조회, 상태 모니터링 | 3-6 **완료** |
