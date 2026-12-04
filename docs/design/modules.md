@@ -137,7 +137,7 @@ DB 표(`inspections`, `images`)와 1:1로 대응하게 만들어 변환이 단�
 | 3-4 | 검사 흐름 (core) | `feature/core-inspection` | 3-A |
 | 3-5 | 화면 A 뼈대와 테마 | `feature/ui-inspection` | 3-C |
 | 3-6 | 이력, 상태 화면 + 상태 모니터링 | `feature/ui-history-status` | 3-C, 3-E |
-| 3-7 | USB 내보내기 | `feature/storage-usb` | 3-B |
+| 3-7 | USB 내보내기 | `feature/usb-export` | 3-B |
 | 3-8 | RTSP 실제 카메라 연결 | `feature/camera-rtsp` | 3-D |
 | 3-9 | 통합 점검, **v0.1.0 릴리스** | `release/v0.1.0` | |
 

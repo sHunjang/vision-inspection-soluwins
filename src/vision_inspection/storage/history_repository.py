@@ -8,7 +8,7 @@ from __future__ import annotations
 
 import logging
 import threading
-from datetime import datetime, time, timedelta
+from datetime import date, datetime, time, timedelta
 
 import psycopg
 
@@ -21,6 +21,7 @@ from vision_inspection.domain.history import (
     HistoryRow,
 )
 from vision_inspection.domain.models import Result
+from vision_inspection.domain.usb import ExportRow
 from vision_inspection.storage.repository import CONNECT_TIMEOUT_SECONDS
 
 logger = logging.getLogger(__name__)
@@ -47,6 +48,16 @@ UPDATE inspections
 SET human_result = %(result)s, defect_type = %(defect)s, reviewed_at = now(),
     note = %(note)s, updated_at = now()
 WHERE inspection_id = %(id)s
+"""
+
+_EXPORT = """
+SELECT i.inspection_id::text, i.product_id, i.started_at, m.face, m.rel_path,
+       COALESCE(i.human_result, ''), COALESCE(i.defect_type, ''), COALESCE(i.ai_result, ''), COALESCE(i.note, '')
+FROM inspections i
+JOIN images m ON m.inspection_id = i.inspection_id
+WHERE i.started_at >= %(start)s AND i.started_at < %(end)s
+  AND (NOT %(confirmed_only)s OR i.human_result IS NOT NULL)
+ORDER BY i.started_at, i.inspection_id, m.face
 """
 
 _DEFECT_TYPES = "SELECT code, name_ko FROM defect_types WHERE active ORDER BY code"
@@ -123,6 +134,12 @@ class PostgresHistory:
             )
             for r in rows
         ]
+
+    def export_rows(self, date_from: date, date_to: date, confirmed_only: bool = True) -> list[ExportRow]:
+        """운반(B)용: 기간 안의 이미지 1장당 한 줄. 기본은 사람이 확정한 검사만(학습 데이터는 라벨이 있어야 하므로)."""
+        start, end = _day_range(HistoryFilter(date_from, date_to))
+        rows = self._query(_EXPORT, {"start": start, "end": end, "confirmed_only": confirmed_only})
+        return [ExportRow(*r) for r in rows]
 
     def face_paths(self, inspection_id: str) -> dict[int, str]:
         """검사 1건의 면별 이미지 상대 경로."""

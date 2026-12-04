@@ -19,6 +19,7 @@ from vision_inspection.domain.history import (
     HistoryRow,
 )
 from vision_inspection.domain.models import Result
+from vision_inspection.domain.usb import UsbError, UsbResult
 from vision_inspection.logging_setup import LOG_FILE_NAME, recent_problems
 from vision_inspection.ui import ports
 from vision_inspection.ui.history_view import HistoryView
@@ -251,3 +252,126 @@ def test_최근_오류_줄만_뽑는다(tmp_path):
         "2026-12-04 09:00:03,1 WARNING d: 경고 둘",
     ]
     assert recent_problems(tmp_path / "없는폴더") == []
+
+
+class FakeUsb:
+    """USB 담당 가짜. 호출을 기록하고, 정해 둔 결과나 오류를 돌려준다."""
+
+    def __init__(self, text: str = "F: 연결됨") -> None:
+        """text 는 상태 글자."""
+        self.text = text
+        self.calls: list[tuple] = []
+        self.outcome: UsbResult | Exception = UsbResult("백업", copied=2)
+        self.cancelled = False
+
+    def status_text(self) -> str:
+        """상태 글자."""
+        return self.text
+
+    def backup(self, progress):
+        """백업 호출을 기록하고 결과를 돌려준다."""
+        progress("복사 중 1/2")
+        self.calls.append(("backup",))
+        if isinstance(self.outcome, Exception):
+            raise self.outcome
+        return self.outcome
+
+    def export(self, date_from, date_to, progress):
+        """내보내기 호출을 기록하고 결과를 돌려준다."""
+        self.calls.append(("export", date_from, date_to))
+        if isinstance(self.outcome, Exception):
+            raise self.outcome
+        return self.outcome
+
+    def cancel(self) -> None:
+        """취소 요청 기록."""
+        self.cancelled = True
+
+
+def _wait(app, condition, ms: int = 3000) -> bool:
+    """이벤트를 처리하며 조건을 기다린다. (GIL 을 놓기 위해 sleep 을 넣는다)"""
+    import time
+
+    end = time.monotonic() + ms / 1000
+    while time.monotonic() < end:
+        app.processEvents()
+        if condition():
+            return True
+        time.sleep(0.005)
+    return condition()
+
+
+def _usb_view(qapp, usb):
+    """USB 담당을 붙인 상태 화면."""
+    view = StatusView(lambda: _detail(usb_text=usb.status_text()), 50, 50, usb)
+    view.show()
+    view.refresh()
+    return view
+
+
+def test_USB_버튼은_연결되어_있을_때만_켜진다(qapp):
+    connected = _usb_view(qapp, FakeUsb("F: 연결됨"))
+    assert connected._backup_button.isEnabled() and connected._export_button.isEnabled()
+    assert not connected._stop_button.isEnabled()
+    missing = _usb_view(qapp, FakeUsb("F: 없음"))
+    assert not missing._backup_button.isEnabled() and not missing._export_button.isEnabled()
+    assert missing._usb._values["state"].property("level") == "warn"
+    unset = _usb_view(qapp, FakeUsb("-"))
+    assert not unset._backup_button.isEnabled()
+
+
+def test_USB_담당이_없으면_버튼이_숨겨진다(qapp):
+    view = StatusView(lambda: _detail(), 50, 50)
+    view.show()
+    assert view._backup_button.isHidden() and view._export_button.isHidden()
+
+
+def test_백업을_누르면_백그라운드로_실행되고_결과가_보인다(qapp):
+    usb = FakeUsb()
+    view = _usb_view(qapp, usb)
+    view._backup_button.click()
+    assert view.usb_running and not view._backup_button.isEnabled()
+    assert _wait(qapp, lambda: not view.usb_running)
+    assert usb.calls == [("backup",)]
+    assert view._usb.text("result").startswith("백업 완료: 복사 2장")
+    assert view._backup_button.isEnabled()
+
+
+def test_내보내기는_선택한_기간을_넘긴다(qapp):
+    usb = FakeUsb()
+    view = _usb_view(qapp, usb)
+    view._from.setDate(view._to.date().addDays(-2))
+    view._export_button.click()
+    assert _wait(qapp, lambda: not view.usb_running)
+    assert usb.calls[0][0] == "export" and (usb.calls[0][2] - usb.calls[0][1]).days == 2
+
+
+def test_USB_작업_실패는_메시지로_보이고_다시_시작할_수_있다(qapp):
+    usb = FakeUsb()
+    usb.outcome = UsbError("USB 공간이 부족합니다")
+    view = _usb_view(qapp, usb)
+    view._backup_button.click()
+    assert _wait(qapp, lambda: not view.usb_running)
+    assert "공간이 부족" in view._usb.text("result")
+    assert view._usb._values["result"].property("level") == "error"
+    assert view._backup_button.isEnabled()
+
+
+def test_일부_실패한_결과는_경고를_함께_보여준다(qapp):
+    usb = FakeUsb()
+    usb.outcome = UsbResult("백업", copied=1, failed=1, warnings=["f1.jpg: 읽을 수 없음"])
+    view = _usb_view(qapp, usb)
+    view._backup_button.click()
+    assert _wait(qapp, lambda: not view.usb_running)
+    text = view._usb.text("result")
+    assert "일부 실패" in text and "f1.jpg" in text
+
+
+def test_중지_버튼은_취소를_요청한다(qapp):
+    usb = FakeUsb()
+    view = _usb_view(qapp, usb)
+    view._running = True  # 실행 중인 것으로 보이게 한다
+    view._update_usb_buttons("F: 연결됨")
+    assert view._stop_button.isEnabled()
+    view._stop_button.click()
+    assert usb.cancelled

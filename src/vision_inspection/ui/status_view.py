@@ -8,18 +8,23 @@ from __future__ import annotations
 import logging
 from collections.abc import Callable
 
-from PySide6.QtCore import Qt
+from PySide6.QtCore import QDate, Qt, QTimer
 from PySide6.QtWidgets import (
+    QDateEdit,
     QFrame,
     QGridLayout,
+    QHBoxLayout,
     QLabel,
     QPlainTextEdit,
+    QPushButton,
     QVBoxLayout,
     QWidget,
 )
 
 from vision_inspection.core.inspection_service import DISK_BLOCK_GB
+from vision_inspection.domain.usb import UsbResult
 from vision_inspection.ui import ports
+from vision_inspection.ui.bridge import JobBridge
 from vision_inspection.ui.theme import set_level
 
 logger = logging.getLogger(__name__)
@@ -46,7 +51,7 @@ class _Section(QFrame):
         """구역 제목을 받는다."""
         super().__init__()
         self.setObjectName("panel")
-        outer = QVBoxLayout(self)
+        outer = self._outer = QVBoxLayout(self)
         outer.setContentsMargins(16, 14, 16, 14)
         outer.setSpacing(10)
         heading = QLabel(title)
@@ -73,6 +78,10 @@ class _Section(QFrame):
         self._grid.addWidget(value, row, 1)
         self._values[key] = value
 
+    def add_layout(self, layout: QHBoxLayout) -> None:
+        """줄 아래, 남는 공간 앞에 배치를 추가한다."""
+        self._outer.insertLayout(self._outer.count() - 1, layout)
+
     def set_value(self, key: str, text: str, level: str = "") -> None:
         """값 글자와 상태 색을 바꾼다."""
         label = self._values[key]
@@ -87,9 +96,20 @@ class _Section(QFrame):
 class StatusView(QWidget):
     """상태 화면."""
 
-    def __init__(self, provider: Callable[[], ports.DetailedStatus], outbox_warn_count: int, disk_warn_gb: float, parent: QWidget | None = None) -> None:
-        """provider 는 현재 상태를 돌려주는 함수. outbox_warn_count 이상이면 대기 건수를 빨강, disk_warn_gb 미만이면 디스크를 노랑으로 보인다."""
+    def __init__(
+        self,
+        provider: Callable[[], ports.DetailedStatus],
+        outbox_warn_count: int,
+        disk_warn_gb: float,
+        usb: ports.UsbPort | None = None,
+        parent: QWidget | None = None,
+    ) -> None:
+        """provider 는 현재 상태를 돌려주는 함수. outbox_warn_count 이상이면 대기 건수를 빨강, disk_warn_gb 미만이면 디스크를 노랑으로 보인다.
+        usb 는 백업과 내보내기를 실행하는 담당이다. 없으면 USB 버튼을 보이지 않는다."""
         super().__init__(parent)
+        self._usb_port = usb
+        self._running = False
+        self._progress = ""
         self._provider = provider
         self._outbox_warn = outbox_warn_count
         self._disk_warn = disk_warn_gb
@@ -105,6 +125,9 @@ class StatusView(QWidget):
             self._storage.add_row(key, title)
         self._usb = _Section("USB")
         self._usb.add_row("state", "상태")
+        self._usb.add_row("result", "마지막 결과")
+        self._usb.add_row("progress", "진행")
+        self._build_usb_controls()
 
         self._log = QPlainTextEdit()
         self._log.setReadOnly(True)
@@ -134,6 +157,121 @@ class StatusView(QWidget):
         root.addLayout(grid, 3)
         root.addLayout(log_box, 2)
 
+    def _build_usb_controls(self) -> None:
+        """USB 구역의 버튼: 백업 실행, 기간 내보내기, 중지."""
+        self._jobs = JobBridge(self)
+        self._jobs.done.connect(self._on_job_done)
+        self._jobs.failed.connect(self._on_job_failed)
+        self._tick = QTimer(self)
+        self._tick.setInterval(300)
+        self._tick.timeout.connect(self._show_progress)
+
+        today = QDate.currentDate()
+        self._from = QDateEdit(today)
+        self._to = QDateEdit(today)
+        for edit in (self._from, self._to):
+            edit.setDisplayFormat("yyyy-MM-dd")
+            edit.setCalendarPopup(True)
+        self._backup_button = QPushButton("백업 실행")
+        self._backup_button.clicked.connect(self._start_backup)
+        self._export_button = QPushButton("내보내기")
+        self._export_button.clicked.connect(self._start_export)
+        self._stop_button = QPushButton("중지")
+        self._stop_button.clicked.connect(self._stop_job)
+
+        top = QHBoxLayout()
+        top.addWidget(self._backup_button)
+        top.addWidget(self._stop_button)
+        top.addStretch(1)
+        bottom = QHBoxLayout()
+        range_label = QLabel("기간")
+        range_label.setProperty("role", "muted")
+        for widget in (range_label, self._from, QLabel("~"), self._to, self._export_button):
+            bottom.addWidget(widget)
+        bottom.addStretch(1)
+        self._usb.add_layout(top)
+        self._usb.add_layout(bottom)
+        for button in (self._backup_button, self._export_button, self._stop_button):
+            button.setMinimumWidth(96)
+        if self._usb_port is None:
+            for widget in (self._backup_button, self._export_button, self._stop_button, self._from, self._to, range_label):
+                widget.hide()
+        self._update_usb_buttons("-")
+
+    def _update_usb_buttons(self, usb_text: str) -> None:
+        """USB 가 연결되어 있고 작업 중이 아닐 때만 시작 버튼을 켠다."""
+        ready = self._usb_port is not None and usb_text.endswith("연결됨") and not self._running
+        self._backup_button.setEnabled(ready)
+        self._export_button.setEnabled(ready)
+        self._stop_button.setEnabled(self._running)
+
+    def _set_progress(self, text: str) -> None:
+        """진행 글자를 기록한다. (작업 스레드에서 불린다. 화면은 타이머가 읽어서 갱신한다)"""
+        self._progress = text
+
+    def _show_progress(self) -> None:
+        """진행 글자를 화면에 반영한다."""
+        self._usb.set_value("progress", self._progress or "-", "" if self._progress else "muted")
+
+    def _begin(self, label: str, func: Callable[[], object]) -> None:
+        """USB 작업을 시작한다. 이미 실행 중이면 무시한다."""
+        if self._running or self._usb_port is None:
+            return
+        self._running = True
+        self._progress = f"{label} 시작"
+        self._usb.set_value("result", "-", "muted")
+        self._update_usb_buttons("")
+        self._show_progress()
+        self._tick.start()
+        self._jobs.run(func)
+
+    def _start_backup(self) -> None:
+        """백업 버튼."""
+        port = self._usb_port
+        self._begin("백업", lambda: port.backup(self._set_progress))
+
+    def _start_export(self) -> None:
+        """내보내기 버튼."""
+        port = self._usb_port
+        start, end = self._from.date().toPython(), self._to.date().toPython()
+        self._begin("내보내기", lambda: port.export(start, end, self._set_progress))
+
+    def _stop_job(self) -> None:
+        """중지 버튼. 지금 복사 중인 파일까지만 끝내고 멈춘다."""
+        if self._usb_port is not None and self._running:
+            self._usb_port.cancel()
+            self._set_progress("중지하는 중")
+
+    def _finish(self) -> None:
+        """작업이 끝났을 때 공통 정리."""
+        self._running = False
+        self._tick.stop()
+        self._progress = ""
+        self._show_progress()
+        if self._usb_port is not None:
+            self._update_usb_buttons(self._usb_port.status_text())
+
+    def _on_job_done(self, result: UsbResult) -> None:
+        """작업이 끝났다. 요약과 경고 몇 줄을 보여준다. (전체 내용은 로그에 있다)"""
+        text = result.summary()
+        if result.warnings:
+            text += "\n" + "\n".join(result.warnings[:3])
+            if len(result.warnings) > 3:
+                text += f"\n(외 {len(result.warnings) - 3}건은 로그 참고)"
+        level = "error" if result.failed or result.cancelled else ("warn" if result.warnings else "")
+        self._usb.set_value("result", text, level)
+        self._finish()
+
+    def _on_job_failed(self, message: str) -> None:
+        """작업을 시작하지 못했거나 중간에 멈췄다."""
+        self._usb.set_value("result", message, "error")
+        self._finish()
+
+    @property
+    def usb_running(self) -> bool:
+        """USB 작업이 실행 중인지. (테스트용)"""
+        return self._running
+
     @property
     def sections(self) -> dict[str, _Section]:
         """구역별 표시 내용. (테스트용)"""
@@ -154,7 +292,8 @@ class StatusView(QWidget):
         self._show_cameras(info)
         self._show_db(info)
         self._show_storage(info)
-        self._usb.set_value("state", info.usb_text, "muted" if info.usb_text == "-" else "")
+        self._usb.set_value("state", info.usb_text, "muted" if info.usb_text == "-" else ("warn" if info.usb_text.endswith("없음") else ""))
+        self._update_usb_buttons(info.usb_text)
         text = "\n".join(info.recent_problems) if info.recent_problems else "없음"
         if text != self._log.toPlainText():
             self._log.setPlainText(text)

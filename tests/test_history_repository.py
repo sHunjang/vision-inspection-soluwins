@@ -142,3 +142,16 @@ def test_DB에_연결할_수_없으면_한국어_오류가_난다():
     history = PostgresHistory(cfg)
     with pytest.raises(HistoryError, match="연결 상태"):
         history.search(HistoryFilter(DAY, DAY))
+
+
+def test_내보내기_행은_이미지_1장당_한_줄이고_확정된_검사만_기본이다(db):
+    writer, history = db
+    writer.upsert_inspection(_confirmed("EXP-A-ok", Result.OK))
+    writer.upsert_inspection(_confirmed("EXP-A-ng", Result.NG, "solder"))
+    writer.upsert_inspection(make_inspection("EXP-A-none"))
+    rows = [r for r in history.export_rows(DAY, DAY) if r.product_id.startswith("EXP-A")]
+    assert len(rows) == 10 and {r.product_id for r in rows} == {"EXP-A-ok", "EXP-A-ng"}
+    ng = next(r for r in rows if r.product_id == "EXP-A-ng")
+    assert ng.human_result == "NG" and ng.defect_type == "solder" and ng.rel_path.endswith(f"/f{ng.face}.jpg")
+    all_rows = [r for r in history.export_rows(DAY, DAY, confirmed_only=False) if r.product_id.startswith("EXP-A")]
+    assert len(all_rows) == 15

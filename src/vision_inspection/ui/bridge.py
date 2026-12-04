@@ -13,6 +13,7 @@ from collections.abc import Callable
 from PySide6.QtCore import QObject, QRunnable, QThreadPool, Signal
 
 from vision_inspection.core.inspection_service import InspectionError, ServiceEvent
+from vision_inspection.domain.usb import UsbError
 
 logger = logging.getLogger(__name__)
 
@@ -50,3 +51,37 @@ class ServiceBridge(QObject):
     def run_async(self, func: Callable[[], object]) -> None:
         """func 를 별도 스레드에서 실행한다. 실패하면 failed 신호가 간다."""
         QThreadPool.globalInstance().start(_Task(func, self.failed.emit))
+
+
+class _ResultTask(QRunnable):
+    """결과를 돌려주는 함수를 다른 스레드에서 실행한다. 성공하면 결과를, 실패하면 메시지를 알린다."""
+
+    def __init__(self, func: Callable[[], object], done: Callable[[object], None], failed: Callable[[str], None]) -> None:
+        """func 는 실행할 함수, done 은 결과를 받을 함수, failed 는 실패 메시지를 받을 함수."""
+        super().__init__()
+        self._func = func
+        self._done = done
+        self._failed = failed
+
+    def run(self) -> None:
+        """함수를 실행한다. UsbError 는 메시지만, 그 밖의 오류는 로그를 남기고 알린다."""
+        try:
+            result = self._func()
+        except UsbError as exc:
+            self._failed(str(exc))
+        except Exception as exc:
+            logger.exception("백그라운드 작업 중 예상하지 못한 오류")
+            self._failed(f"예상하지 못한 오류가 발생했습니다: {exc}")
+        else:
+            self._done(result)
+
+
+class JobBridge(QObject):
+    """결과가 있는 오래 걸리는 작업(USB 백업 등)을 백그라운드로 실행하고 결과를 Qt 신호로 돌려준다."""
+
+    done = Signal(object)  # 함수가 돌려준 값
+    failed = Signal(str)  # 사용자에게 보여줄 오류 메시지
+
+    def run(self, func: Callable[[], object]) -> None:
+        """func 를 별도 스레드에서 실행한다."""
+        QThreadPool.globalInstance().start(_ResultTask(func, self.done.emit, self.failed.emit))
