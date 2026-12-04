@@ -1,0 +1,5 @@
+# 현재는 pytest 설정만 둔다. (패키징 설정은 7단계 배포 때 필요하면 추가)
+[tool.pytest.ini_options]
+# 설치하지 않고도 tests 에서 `import vision_inspection` 이 되도록 src 를 경로에 추가
+pythonpath = ["src"]
+testpaths = ["tests"]

@@ -2,8 +2,23 @@
 # (config.local.yaml 은 .gitignore 때문에 GitHub에 올라가지 않습니다)
 # 아래 값은 모두 가짜 예시입니다. 실제 주소, 계정, 비밀번호는 local 파일에만 적습니다.
 camera:
+  # rtsp: 실제 카메라 / file: 샘플 영상 폴더 (카메라 없이 개발할 때)
+  mode: "rtsp"
   username: "여기에_계정"
   password: "여기에_비밀번호"
+  # 면 1~5번 카메라 주소 (순서대로 5개)
+  hosts:
+    - "cam1.example.invalid"
+    - "cam2.example.invalid"
+    - "cam3.example.invalid"
+    - "cam4.example.invalid"
+    - "cam5.example.invalid"
+  rtsp_port: 554
+  rtsp_path: "/stream1"
+  # 촬영 시점에 이보다 오래된 프레임은 '지연된 화면'으로 보고 거부한다 (밀리초)
+  max_frame_age_ms: 500
+  # mode 가 file 일 때만 사용: 면별 샘플 영상/이미지가 들어 있는 폴더
+  sample_dir: "D:/vision-data/samples"
 
 database:
   host: "db.example.invalid"
@@ -31,3 +46,7 @@ inspection:
 alert:
   outbox_warn_count: 50
   disk_free_warn_gb: 50
+
+logging:
+  dir: "D:/vision-logs"
+  level: "INFO"
