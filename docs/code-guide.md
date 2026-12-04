@@ -183,7 +183,7 @@ vision-inspection/
 - **테스트**: `tests/test_camera_manager.py` (실제 샘플 공급원 5개로 "한 대 끊김 → 그 면만 빠짐 → 복구" 흐름도 확인)
 
 ### `src/vision_inspection/camera/factory.py`
-- **하는 일**: `camera.mode`가 `file`이면 `sample_dir/face1~5`에서 샘플 공급원 5개를 만든다. `rtsp`이면 `hosts` 5개로 `RtspSource` 5개를 만든다. 로그용 이름에는 계정을 넣지 않는다.
+- **하는 일**: `camera.mode`가 `file`이면 `sample_dir/face1~5`에서 샘플 공급원 5개를 만든다. `rtsp`이면 `hosts` 5개로 `RtspSource` 5개를 만든다. 로그용 이름에는 계정을 넣지 않는다. `usb`이면 `usb_devices` 번호 5개로 `UsbSource` 5개를 만든다.
 
 ### `src/vision_inspection/camera/sample_media.py`, `scripts/make_sample_media.py`
 - **하는 일**: 카메라 없이 개발할 수 있도록 가짜 PCB 그림(기판, 부품, 나사 구멍, 스티커)을 만든다. 실제 제품 사진이 아니다.
@@ -241,8 +241,18 @@ vision-inspection/
 - **테스트**: `tests/test_rtsp_source.py` (가짜 읽기 도구로 연결, 끊김, 재연결, 읽기 멈춤, 비밀번호 노출 여부. 영상 파일을 같은 FFmpeg 경로로 여는 실물 확인 1개)
 - **한계**: 실제 카메라로는 아직 확인하지 못했다. 현장에서 `scripts\check_cameras.py`로 먼저 확인한다.
 
+### `src/vision_inspection/camera/usb_source.py` (USB 카메라)
+- **하는 일**: USB 카메라(UVC, 웹캠 형식) 1대에서 프레임을 받는다. 읽기 스레드, 최신 프레임, 끊김 감지, 재연결은 `RtspSource`를 그대로 물려받고, **연결 방법만** 장치 번호(0, 1, 2 ...)로 바꾼 것이다.
+- **설정**: `camera.mode: "usb"`, `camera.usb_devices: [면1의 번호, ..., 면5의 번호]`(서로 다른 0 이상 정수 5개), 선택으로 `usb_width`, `usb_height`, `usb_fps`(0이면 카메라 기본값). usb 모드에서는 주소, 계정, 비밀번호가 필요 없다.
+- **알아둘 점**:
+  - 장치 번호는 Windows가 정한다. **카메라를 다른 포트에 꽂으면 번호가 바뀔 수 있다.** 면마다 꽂는 포트를 고정하고, 바뀌었다면 아래 찾기 도구로 다시 확인한다.
+  - USB 2.0은 한 컨트롤러에 여러 대를 꽂으면 대역폭이 모자라 화면이 끊긴다. MJPG(압축)를 요청하지만, 5대는 USB 컨트롤러를 나눠 꽂는 것이 안전하다. 허브 사용은 현장에서 확인이 필요하다.
+  - 카메라 모델에 따라 요청한 크기와 프레임 수를 지원하지 않을 수 있다. 실제로 받은 크기는 점검 스크립트에 나온다.
+- **테스트**: `tests/test_usb_source.py`, `tests/test_config.py`(USB 설정 검증). 실제 USB 카메라로는 아직 확인하지 못했다.
+
 ### `scripts/check_cameras.py`
 - **하는 일**: 설정 파일의 카메라 5대에 연결해 상태, 화면 크기, 초당 프레임 수를 보여주고 사진을 저장한다. 주소와 계정은 출력하지 않는다.
+- **USB 장치 번호 찾기**: `python scripts\check_cameras.py --scan-usb --out ..\vision-data\usb-scan` 은 번호 0~9를 열어 보고, 열리는 번호마다 사진을 저장한다. 사진을 보고 "이 번호가 어느 면 카메라"인지 정해 `usb_devices`에 적는다.
 - **사용법**: `python scripts\check_cameras.py --seconds 10 --out ..\vision-data\camera-check` (설정은 `configs\config.local.yaml`)
 
 ### `src/vision_inspection/storage/usb_export.py`, `domain/usb.py` (3-7)
