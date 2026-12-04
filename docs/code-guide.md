@@ -1,7 +1,7 @@
 # 코드 안내서
 
 코드 리뷰 전에 **어떤 파일이 무슨 역할을 하는지** 먼저 파악하기 위한 문서입니다.
-코드가 추가될 때마다 함께 갱신합니다. (마지막 갱신: 3-2 대기열, DB 쓰기, 재전송)
+코드가 추가될 때마다 함께 갱신합니다. (마지막 갱신: 3-3 샘플 카메라와 5대 관리)
 
 ## 폴더 한눈에 보기
 
@@ -11,6 +11,12 @@ vision-inspection/
 │  ├─ config.py                설정 파일을 읽고 검사한다
 │  ├─ logging_setup.py         로그 파일과 형식을 설정한다
 │  ├─ domain/models.py         검사, 면 이미지, 판정의 데이터 모양
+│  ├─ camera/                  카메라 계층 (저장소는 모른다)
+│  │  ├─ base.py               프레임 공급원의 약속(인터페이스)과 프레임 데이터
+│  │  ├─ file_source.py        샘플 이미지/영상을 카메라처럼 공급
+│  │  ├─ manager.py            5대 관리, 촬영(snapshot), 오래된 프레임 거부
+│  │  ├─ factory.py            설정에 맞는 공급원 5개 만들기
+│  │  └─ sample_media.py       개발용 가짜 PCB 샘플 이미지 생성
 │  └─ storage/                 저장 계층 (이미지, DB, 대기열)
 │     ├─ image_store.py        이미지 파일 저장
 │     ├─ records.py            검사 기록 <-> JSON 변환
@@ -25,7 +31,7 @@ vision-inspection/
 │  └─ fakes.py                 실제 부품 대신 끼우는 가짜 저장소와 도우미
 ├─ pyproject.toml              pytest 설정 (src 폴더를 import 경로에 추가)
 ├─ configs/config.example.yaml 설정 예시 (실제 값은 config.local.yaml)
-├─ scripts/                    환경 확인 스크립트 (check_env.py, check_gpu.py)
+├─ scripts/                    보조 스크립트 (환경 확인, 샘플 이미지 생성)
 └─ docs/                       문서
 ```
 
@@ -49,7 +55,7 @@ vision-inspection/
 
 ### `tests/conftest.py`, `tests/fakes.py`
 - `conftest.py`의 `pg`: 임시 폴더에 별도 PostgreSQL을 띄우고 스키마를 적용한다. 테스트 전체에서 **한 번만** 띄우고 끝나면 끄고 지운다. PostgreSQL이 없는 PC에서는 이를 쓰는 테스트를 자동으로 건너뛴다.
-- `fakes.py`의 `FakeRepository`: DB 대신 메모리에 모으는 가짜 저장소. 일부러 실패하게 만들 수 있어 재시도 테스트에 쓴다. `make_inspection()`은 면 이미지가 채워진 테스트용 검사를 만든다.
+- `fakes.py`: 실제 부품 대신 끼우는 가짜들. `FakeRepository`(DB 대신 메모리에 모음, 일부러 실패시킬 수 있음), `StaticSource`(정해 둔 프레임과 상태를 돌려주는 가짜 카메라), `make_inspection()`, `make_frame()`.
 
 ### `src/vision_inspection/domain/models.py`
 - **하는 일**: 검사 1건(`Inspection`), 면 이미지 1장(`FaceImage`), 판정(`Result`: OK/NG)의 데이터 모양을 정의한다.
@@ -125,6 +131,41 @@ vision-inspection/
   - `process_once()`로 스레드 없이 한 건씩 처리할 수 있어 테스트하기 쉽다.
 - **테스트**: `tests/test_sender.py`
 
+### `src/vision_inspection/camera/base.py`
+- **하는 일**: 카메라 1대(공급원)가 지켜야 할 **약속**(`FrameSource`)과 프레임 데이터(`Frame`), 연결 상태(`SourceState`)를 정의한다.
+- **핵심 포인트**:
+  - 실제 카메라와 샘플 영상이 같은 약속을 지키므로, 검사 흐름은 어느 쪽인지 모른 채 쓴다. (콘센트 규격만 맞으면 어떤 가전도 꽂을 수 있는 것과 같다)
+  - `Frame`에는 **받은 시각**(`received_at`)이 붙는다. "이 화면이 몇 초 전 것인가"를 재서 지연된 화면을 걸러내는 데 쓴다.
+  - 상태: 멈춤 / 연결 중 / 연결됨 / 끊김.
+
+### `src/vision_inspection/camera/file_source.py`
+- **하는 일**: 샘플 이미지 폴더, 이미지 파일, 영상 파일을 카메라처럼 일정한 속도로 내보낸다. 카메라 없이 개발하고 테스트하기 위한 것이다.
+- **핵심 포인트**:
+  - 경로가 없으면 '끊김'으로 두고 주기적으로 다시 연다. 실제 카메라의 **재연결**을 흉내낸다.
+  - `simulate_outage(True)`로 카메라가 끊긴 상황을 일부러 만들 수 있다. 프레임 갱신이 멈춰서 "오래된 프레임을 거부하는지" 시험할 수 있다.
+  - 내보내는 프레임은 **읽기 전용 복사본**이라 받아간 쪽이 실수로 고칠 수 없다.
+  - 한글 경로 이미지도 읽는다. (`cv2.imread`는 Windows 한글 경로에서 실패하므로 바이트로 읽어서 해석)
+- **테스트**: `tests/test_file_source.py`
+
+### `src/vision_inspection/camera/manager.py`
+- **하는 일**: 5대를 한꺼번에 시작/정지하고, 촬영 순간에 5면의 최신 프레임을 가져온다(`snapshot()`).
+- **핵심 포인트**:
+  - **오래된 프레임은 인정하지 않는다.** RTSP 카메라는 버퍼 때문에 몇 초 전 화면을 줄 수 있고, 그 화면으로 검사하면 다른 제품을 판정하게 된다. 허용 시간(`camera.max_frame_age_ms`)을 넘으면 그 면은 쓰지 않고 이유를 알린다.
+  - 연결이 끊긴 카메라는 마지막 프레임이 신선해 보여도 쓰지 않는다.
+  - **한 대가 고장 나도 나머지는 계속** 동작한다. 시작/정지에 한 대가 실패해도 다음 대로 넘어간다.
+  - 촬영 결과(`Snapshot`)는 "쓸 수 있는 프레임"과 "못 쓴 면과 이유"를 함께 담는다. 일부 면이 빠져도 촬영을 허용할지는 `core`가 설정(`allow_missing_faces`)으로 결정한다.
+  - 모든 면을 **같은 기준 시각**으로 판단한다. (시계를 한 번만 읽는다)
+- **테스트**: `tests/test_camera_manager.py` (실제 샘플 공급원 5개로 "한 대 끊김 → 그 면만 빠짐 → 복구" 흐름도 확인)
+
+### `src/vision_inspection/camera/factory.py`
+- **하는 일**: `camera.mode`가 `file`이면 `sample_dir/face1~5`에서 샘플 공급원 5개를 만든다. `rtsp`는 3-8에서 구현하므로 지금은 안내 메시지와 함께 거부한다.
+
+### `src/vision_inspection/camera/sample_media.py`, `scripts/make_sample_media.py`
+- **하는 일**: 카메라 없이 개발할 수 있도록 가짜 PCB 그림(기판, 부품, 나사 구멍, 스티커)을 만든다. 실제 제품 사진이 아니다.
+- **사용법**: `python scripts\make_sample_media.py D:\vision-data\samples` 실행 후, `config.local.yaml`에서 `camera.mode: "file"`, `camera.sample_dir`를 그 폴더로 지정한다.
+- **핵심 포인트**: 같은 입력이면 같은 그림이 나온다. 이미지 크기에 비례해서 그리므로 작은 이미지에서도 동작한다.
+- **테스트**: `tests/test_sample_media.py`
+
 ### `src/vision_inspection/storage/__init__.py`
 - 저장 계층 패키지 표시 파일.
 
@@ -142,7 +183,8 @@ vision-inspection/
 | ~~`config.py`, `logging_setup.py`, `domain/`~~ | 설정 읽기, 로그, 데이터 모양 | 3-0 **완료** |
 | ~~`storage/image_store.py`~~ | 이미지 파일 저장 | 3-1 **완료** |
 | ~~`storage/outbox.py`, `records.py`, `repository.py`, `sender.py`~~ | 대기열, DB 쓰기, 재전송 | 3-2 **완료** |
-| `camera/` | 샘플 영상 공급원(3-3), RTSP 카메라(3-8), 5대 관리 | 3-3, 3-8 |
+| ~~`camera/` 샘플 공급원, 5대 관리~~ | 샘플 영상 공급원, 5대 관리 | 3-3 **완료** |
+| `camera/rtsp_source.py` | RTSP 실제 카메라 (읽기 스레드, 최신 프레임, 재연결) | 3-8 |
 | `core/` | 검사 흐름 제어 (화면과 무관) | 3-4 |
 | `ui/` | PySide6 화면 (카메라와 DB를 직접 호출하지 않음) | 3-5, 3-6 |
 | `storage/usb_export.py` | USB 백업, 운반 | 3-7 |
