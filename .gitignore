@@ -1,0 +1,49 @@
+# ===== Python =====
+__pycache__/
+*.py[cod]
+*.egg-info/
+.pytest_cache/
+.ipynb_checkpoints/
+
+# ===== 환경 =====
+.venv/
+.conda/
+.env
+
+# ===== 개인 설정, 비밀번호 (카메라 계정 등) =====
+# 실제 설정은 *.local.yaml 로 만들고, 예시는 config.example.yaml 로 올린다
+configs/*.local.yaml
+configs/*.local.json
+*.secret
+
+# ===== 이미지 데이터 =====
+data/
+*.bmp
+*.png
+*.jpg
+*.jpeg
+*.tif
+*.tiff
+*.mp4
+*.avi
+
+# ===== 학습 결과, 모델 파일 =====
+models/
+*.onnx
+*.pt
+*.pth
+*.ckpt
+*.engine
+
+# ===== 로그, DB =====
+logs/
+*.log
+*.db
+*.sqlite
+*.sqlite3
+
+# ===== IDE, OS =====
+.vscode/
+.idea/
+Thumbs.db
+.DS_Store
