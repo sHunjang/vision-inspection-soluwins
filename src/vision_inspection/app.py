@@ -111,7 +111,7 @@ def build_window(config: AppConfig) -> tuple[MainWindow, Callable[[], None]]:
         cameras = []
         for source in sources:
             frame = source.latest_frame()
-            cameras.append(ports.CameraDetail(source.face, source.state.value, frame.age_seconds(now) if frame else None))
+            cameras.append(ports.CameraDetail(source.face, source.state.value, frame.age_seconds(now) if frame else None, getattr(source, "reconnect_count", None)))
         return ports.DetailedStatus(
             cameras=tuple(cameras),
             db_connected=sender_status.connected,
@@ -175,7 +175,7 @@ def run(config_path: Path = DEFAULT_CONFIG_PATH) -> int:
 
     try:
         window, _shutdown = build_window(config)
-    except (NotImplementedError, ImageStoreError, OSError) as exc:
+    except (ValueError, ImageStoreError, OSError) as exc:
         _show_fatal(f"프로그램을 시작하지 못했습니다.\n{exc}")
         return 3
 

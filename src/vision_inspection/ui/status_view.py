@@ -303,7 +303,8 @@ class StatusView(QWidget):
         """카메라 5대의 연결 상태와 마지막 프레임 시각."""
         for cam in info.cameras:
             text, level = _STATE_TEXT.get(cam.state, ("-", "muted"))
-            self._cameras.set_value(f"cam{cam.face}", f"{text}   마지막 화면 {_age_text(cam.last_frame_age_s)}", level)
+            extra = f"   재연결 {cam.reconnects}회" if cam.reconnects is not None else ""
+            self._cameras.set_value(f"cam{cam.face}", f"{text}   마지막 화면 {_age_text(cam.last_frame_age_s)}{extra}", level)
 
     def _show_db(self, info: ports.DetailedStatus) -> None:
         """DB 연결과 재전송 대기열."""
