@@ -5,7 +5,7 @@ PCB 제품의 외관 검사 프로그램. IP 카메라 5대로 제품 5면을 �
 ## 프로젝트 개요
 
 - 검사 대상: PCB 제품 (스티커 부착 여부와 위치, 납땜 상태, 나사 유무 등. 정확한 항목은 `docs/requirements.md` 참고)
-- 구성: 카메라 5대(RTSP) → 수집 프로그램(PySide6 GUI) → 이미지 + SQLite 기록 → AI 판정 → 사람 최종 확인
+- 구성: 카메라 5대(RTSP) → 수집 프로그램(PySide6 GUI) → 이미지 저장 + PostgreSQL 기록(사내 별도 서버) → AI 판정 → 사람 최종 확인
 - 개발 순서: 먼저 "수집 프로그램"을 만들어 현장에서 데이터를 모으고, 그 데이터로 AI 모델을 학습한다.
 - AI 방식: 이상 탐지(Anomalib) 학습 → ONNX 변환 → 서버 PC에서 ONNX Runtime(CPU)으로 추론
 - 개발 PC: Windows, NVIDIA RTX 5060 (PyTorch는 CUDA 12.8 이상 빌드 필요)
