@@ -1,5 +1,59 @@
 # 설정 파일 "예시"입니다. 실제 값은 config.local.yaml 로 복사해서 채웁니다.
 # (config.local.yaml 은 .gitignore 때문에 GitHub에 올라가지 않습니다)
+# 아래 값은 모두 가짜 예시입니다. 실제 주소, 계정, 비밀번호는 local 파일에만 적습니다.
 camera:
+  # rtsp: IP 카메라 / usb: USB 카메라(웹캠 형식) / file: 샘플 영상 폴더 (카메라 없이 개발할 때)
+  mode: "rtsp"
   username: "여기에_계정"
   password: "여기에_비밀번호"
+  # 면 1~5번 카메라 주소 (순서대로 5개)
+  hosts:
+    - "cam1.example.invalid"
+    - "cam2.example.invalid"
+    - "cam3.example.invalid"
+    - "cam4.example.invalid"
+    - "cam5.example.invalid"
+  rtsp_port: 554
+  rtsp_path: "/stream1"
+  # 촬영 시점에 이보다 오래된 프레임은 '지연된 화면'으로 보고 거부한다 (밀리초)
+  max_frame_age_ms: 500
+  # mode 가 usb 일 때만 사용: 면 1~5번의 USB 장치 번호 (서로 다른 숫자 5개). 번호는 scripts\check_cameras.py 로 확인
+  # (usb 모드에서는 위의 username, password, hosts, rtsp_* 는 쓰지 않으므로 지워도 된다)
+  usb_devices: [0, 1, 2, 3, 4]
+  # 영상 크기와 초당 프레임 수 (0 이면 카메라 기본값). 크기는 가로, 세로를 함께 적는다
+  usb_width: 0
+  usb_height: 0
+  usb_fps: 0
+  # mode 가 file 일 때만 사용: 면별 샘플 영상/이미지가 들어 있는 폴더
+  sample_dir: "D:/vision-data/samples"
+
+database:
+  host: "db.example.invalid"
+  port: 5432
+  name: "vision"
+  user: "vision_app"
+  password: "여기에_비밀번호"
+  sslmode: "require"
+
+storage:
+  image_root: "D:/vision-data/images"
+  outbox_dir: "D:/vision-data/_outbox"
+
+usb:
+  path: "F:/"
+
+retry:
+  min_seconds: 2
+  max_seconds: 60
+
+inspection:
+  # true 이면 카메라 일부가 끊겨도 촬영할 수 있다 (면 누락 기록). 기본은 false
+  allow_missing_faces: false
+
+alert:
+  outbox_warn_count: 50
+  disk_free_warn_gb: 50
+
+logging:
+  dir: "D:/vision-logs"
+  level: "INFO"
