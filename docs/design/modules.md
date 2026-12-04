@@ -15,8 +15,10 @@ src/vision_inspection/
 ├─ camera/
 │  ├─ base.py             "프레임 공급원"이 지켜야 할 약속(인터페이스)
 │  ├─ file_source.py      샘플 영상/이미지 폴더를 카메라처럼 공급 (개발, 테스트용)
-│  ├─ rtsp_source.py      RTSP 카메라 1대: 읽기 스레드, 최신 프레임, 재연결
-│  └─ manager.py          5대를 묶어서 관리, 동시 스냅샷
+│  ├─ rtsp_source.py      RTSP 카메라 1대: 읽기 스레드, 최신 프레임, 재연결 (3-8)
+│  ├─ manager.py          5대를 묶어서 관리, 동시 스냅샷, 오래된 프레임 거부
+│  ├─ factory.py          설정(mode)에 맞는 공급원 5개를 만든다
+│  └─ sample_media.py     개발용 가짜 PCB 샘플 이미지 생성
 ├─ storage/
 │  ├─ image_store.py      이미지 파일 저장 (경로 규칙, 임시 파일 후 이름 변경)
 │  ├─ outbox.py           재전송 대기열 (JSON 파일 쓰기, 읽기, 삭제)
