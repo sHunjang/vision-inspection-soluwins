@@ -247,7 +247,7 @@ def test_팩토리는_잘못된_설정을_거부한다():
     with pytest.raises(ValueError, match="hosts"):
         build_sources(_config(hosts=("h1",)))
     with pytest.raises(ValueError, match="camera.mode"):
-        build_sources(_config(mode="usb"))
+        build_sources(_config(mode="bluetooth"))
 
 
 def test_실제_OpenCV로_영상_파일을_열어_프레임을_받는다(tmp_path):
