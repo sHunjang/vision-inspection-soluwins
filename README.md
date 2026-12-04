@@ -28,6 +28,8 @@ dist\vision-inspection\vision-inspection.exe --selftest   # 라이브러리 점�
 
 exe 는 자기 폴더의 `configs\config.local.yaml` 을 읽는다. 예시 파일(`config.example.yaml`)이 함께 복사된다.
 
+검사 PC 설치, 자동 실행, 되돌리기: `docs/deploy.md`
+
 ## 개발
 
 - 테스트: `pytest` / 코드 검사: `ruff check src tests`
@@ -35,6 +37,7 @@ exe 는 자기 폴더의 `configs\config.local.yaml` 을 읽는다. 예시 파�
 
 ## 문서
 - [개발 규칙](docs/dev-rules.md)
+- [배포와 되돌리기](docs/deploy.md)
 - [현장 투입 점검표](docs/field-checklist.md)
 - [4단계 데이터 수집과 정제 안내](docs/data-collection.md)
 - [코드 안내(파일별 역할)](docs/code-guide.md)

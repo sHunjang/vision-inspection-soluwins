@@ -83,3 +83,4 @@
 | 2026-12-04 | 4단계 준비: 학습 데이터 정제 도구(품질 검사, 면별 학습/시험 폴더), 수집 안내 문서 (`feature/dataset-prep`) |
 | 2026-12-04 | 5~6단계 준비: ONNX Runtime 추론 모듈(가짜 모델로 검증), 검사 흐름과 화면에 AI 판정 연결(실패해도 사람 판정 계속), 설정 `ai.model_dir` (`feature/inference-onnx`) |
 | 2026-12-04 | 7단계 준비: PyInstaller 로 exe 빌드(`scripts/build_exe.py`), exe 기준 설정 경로, `--selftest`, OpenSSL DLL 충돌 해결 (`feature/build-pyinstaller`) |
+| 2026-12-04 | 7단계 준비: 배포 zip 만들기(`package_release.py`), 설치/자동 실행 등록/버전 되돌리기(`install.ps1`), 배포 문서 (`feature/package-release`) |
