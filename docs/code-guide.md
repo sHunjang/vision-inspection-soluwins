@@ -230,6 +230,25 @@ vision-inspection/
 ### `src/vision_inspection/app.py` (변경)
 - 시작할 때 DB에서 불량 유형을 읽는다. 읽지 못하면(DB 끊김, 빈 목록) 기본 목록을 쓰고 로그를 남긴다. 검사는 DB 없이도 시작되어야 하기 때문이다. 이력/상태 화면과 수정 차단 규칙(`edit_blocker`)도 여기서 연결한다.
 
+### `src/vision_inspection/storage/usb_export.py`, `domain/usb.py` (3-7)
+- **하는 일**: 사람이 상태 화면의 버튼을 눌렀을 때만 실행된다. 검사와 별개이고 검사를 막지 않는다.
+  - **백업(A)**: 이미지 폴더, 대기열 폴더(`_failed` 포함), `pg_dump` 결과를 `USBision-backup\`(`images/`, `outbox/`, `db/`)로 복사한다.
+  - **운반(B)**: 기간 안에 **사람이 확정한** 검사의 이미지와 `manifest.csv`(검사 ID, 제품 ID, 시각, 면, 상대 경로, 사람 판정, 불량 유형, AI 판정, 메모)를 `USBision-export\시작일_끝일\`로 내보낸다. 엑셀에서 한글이 깨지지 않게 BOM을 붙인다. 개발 PC에서 4단계 학습 데이터를 만들 때 쓴다.
+- **안전 장치**:
+  - 파일을 `.part`로 먼저 쓰고 `fsync` 후 크기를 확인한 뒤 이름을 바꾼다. 잘못된 파일이 정상 파일처럼 남지 않는다.
+  - 같은 크기의 파일이 이미 있으면 건너뛴다. USB를 중간에 뽑아도 다시 실행하면 이어서 된다.
+  - 시작 전에 USB 여유 공간을 확인한다. 연속 5번 실패하면 USB가 빠진 것으로 보고 멈춘다. 중지 버튼으로 취소할 수 있다.
+  - 원본(이미지, 대기열)은 읽기만 한다. 지우거나 옮기지 않는다.
+  - DB 비밀번호는 명령줄이 아니라 환경 변수(`PGPASSWORD`)로만 `pg_dump`에 넘긴다.
+  - `pg_dump`가 없거나 실패해도 이미지 백업 결과는 유지하고 경고만 남긴다.
+- **알아둘 것**: 백업 DB 파일은 실행할 때마다 새 파일이 생긴다(자동 삭제 없음). 오래된 것은 직접 정리한다. 서버 PC에 PostgreSQL 클라이언트(`pg_dump`)가 필요하고, 서버 버전보다 낮으면 실패할 수 있다(오류 문구가 화면에 나온다).
+- **테스트**: `tests/test_usb_export.py` (임시 폴더를 USB처럼 사용, 임시 PostgreSQL로 실제 덤프), `tests/test_history_repository.py`(내보내기 조회), `tests/test_ui_history_status.py`(버튼 동작)
+
+### `src/vision_inspection/ui/` (USB 부분 - 3-7)
+- `status_view.py`의 USB 구역: 상태, 마지막 결과, 진행, `백업 실행`/`중지` 버튼, 기간과 `내보내기` 버튼. USB가 연결되어 있고 작업 중이 아닐 때만 시작 버튼이 켜진다.
+- `bridge.py`의 `JobBridge`: 결과가 있는 오래 걸리는 작업을 백그라운드로 실행하고 결과를 신호로 돌려준다.
+- 상태 표시줄의 USB 칸에는 `F: 연결됨`, `F: 없음`, `-`(설정 없음)이 나온다.
+
 ### `configs/config.example.yaml`
 - 설정 항목의 **견본**. 카메라, DB 접속, 저장 경로, USB, 재시도, 경고 기준, 로그가 있다.
 - 실제 값은 `configs/config.local.yaml`에 적는다. 이 파일은 Git에 올라가지 않는다.
@@ -249,7 +268,7 @@ vision-inspection/
 | ~~`core/`~~ | 검사 흐름 제어 (화면과 무관) | 3-4 **완료** |
 | ~~`ui/` 검사 화면~~ | PySide6 화면 (카메라와 DB를 직접 호출하지 않음) | 3-5 **완료** |
 | ~~`ui/` 이력, 상태 화면~~ | 이력 조회, 상태 모니터링 | 3-6 **완료** |
-| `storage/usb_export.py` | USB 백업, 운반 | 3-7 |
+| ~~`storage/usb_export.py`~~ | USB 백업, 운반 | 3-7 **완료** |
 | `inference/` | ONNX Runtime 추론 | 6단계 |
 
 의존 방향 규칙: `ui → core → camera/storage/inference`, 모든 모듈이 `domain`을 사용.
