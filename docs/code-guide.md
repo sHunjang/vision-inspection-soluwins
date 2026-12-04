@@ -274,6 +274,17 @@ vision-inspection/
 - `bridge.py`의 `JobBridge`: 결과가 있는 오래 걸리는 작업을 백그라운드로 실행하고 결과를 신호로 돌려준다.
 - 상태 표시줄의 USB 칸에는 `F: 연결됨`, `F: 없음`, `-`(설정 없음)이 나온다.
 
+### `src/vision_inspection/inference/` (AI 추론 - 5~6단계 준비)
+서버 PC 에서 돌아가는 코드라 **PyTorch 를 쓰지 않는다**(ONNX Runtime, OpenCV, NumPy 만). 실제 학습한 모델이 없어서 가짜 ONNX 모델로 검증했다.
+- `base.py`: 추론기 약속(`Inferencer`)과 결과 모양. 면별 판정(`FaceVerdict`)의 점수는 `원래 점수 ÷ 기준값`이라 **1.0 이상이면 이상**이다. 면마다 점수 크기가 달라도 같은 기준으로 비교하려는 것이다. 검사 1건은 **한 면이라도 이상이면 NG**, 점수는 면 중 가장 큰 값이다.
+- `onnx_runtime.py`: 면별 모델 실행(CPU). 입력은 BGR 이미지를 모델 크기로 줄여 RGB, 0~1, mean/std 정규화, NCHW 로 바꾼다. 출력은 숫자 1개이거나 이상 지도면 **최댓값**을 점수로 쓴다. 점수가 NaN 이면 OK 로 넘기지 않고 예외를 낸다. 한 면이라도 실패하면 일부 면만의 결과로 OK 를 내지 않는다.
+- `loader.py`: 모델 폴더(`face1~5/model.onnx` + `model.json`)를 읽고 검사한다. 없는 면은 AI 판정을 하지 않고, **있는데 잘못된 면은 조용히 무시하지 않고 오류**를 낸다.
+- **모델 약속 (5단계에서 ONNX 로 변환할 때 맞춘다)**: 입력 1개 `[1,3,H,W]` float32. `model.json` 에 `version`, `threshold`(기준값), `input_size`([H, W])는 필수, `mean`, `std`, `score_output` 은 선택. 기준값은 5단계에서 시험용 정상/불량 이미지로 정한다.
+- **연결**: `core` 가 촬영 직후 AI 판정을 하고 결과를 기록(`ai_result`, `ai_score`, `ai_model`, 면별 `ai_*`)에 적는다. **AI 가 실패해도 촬영과 사람 판정은 계속**되고 화면에 알린다. 설정 `ai.model_dir` 이 비어 있으면 v0.1 과 똑같이 수집만 한다. 모델 파일이 잘못되면 AI 없이 시작하되 화면 안내 줄과 상태 탭의 `AI 모델` 에 오류를 보인다.
+- **화면**: 검사 화면의 `AI 판정`, `AI 점수` 에 표시한다(NG 만 빨강). AI 와 사람의 판정이 달라도 둘 다 기록된다(과검, 미검 분석용).
+- **테스트**: `tests/test_inference.py`(가짜 ONNX 모델 29개), `tests/test_inspection_service.py`(AI 연결 6개), `tests/test_integration.py`(AI NG + 사람 OK 가 DB 에 둘 다 남는지, 잘못된 모델에서도 수집 계속)
+- **아직 없는 것**: 실제 모델, 기준값, 추론 시간 측정(5단계), AI 와 사람이 다른 행의 이력 화면 표식(6단계).
+
 ### `src/vision_inspection/dataset/` (4단계 데이터 정제 도구)
 개발 PC 에서만 쓰는 도구다. 검사 프로그램 실행에는 쓰이지 않는다. 사용 절차는 `docs/data-collection.md`.
 - `manifest.py`: USB 내보내기가 만든 `manifest.csv` 를 읽고 검증한다. 면 번호, 판정, 경로(`..` 탈출 금지)가 잘못된 줄은 줄 번호와 함께 거부한다.
@@ -303,7 +314,7 @@ vision-inspection/
 | ~~`ui/` 검사 화면~~ | PySide6 화면 (카메라와 DB를 직접 호출하지 않음) | 3-5 **완료** |
 | ~~`ui/` 이력, 상태 화면~~ | 이력 조회, 상태 모니터링 | 3-6 **완료** |
 | ~~`storage/usb_export.py`~~ | USB 백업, 운반 | 3-7 **완료** |
-| `inference/` | ONNX Runtime 추론 | 6단계 |
+| ~~`inference/`~~ | ONNX Runtime 추론 (모델 없이 구조와 연결만 먼저 완료) | 5~6단계 준비 **완료** |
 
 의존 방향 규칙: `ui → core → camera/storage/inference`, 모든 모듈이 `domain`을 사용.
 `ui`는 카메라와 DB를 직접 부르지 않고, `camera`와 `storage`는 서로를 모른다.
