@@ -82,3 +82,4 @@
 | 2026-12-04 | 3-9: 통합 테스트, 버전 0.1.0, README, 현장 투입 점검표, 릴리스 후보 (`feature/integration-check`, `release/v0.1.0`) |
 | 2026-12-04 | 4단계 준비: 학습 데이터 정제 도구(품질 검사, 면별 학습/시험 폴더), 수집 안내 문서 (`feature/dataset-prep`) |
 | 2026-12-04 | 5~6단계 준비: ONNX Runtime 추론 모듈(가짜 모델로 검증), 검사 흐름과 화면에 AI 판정 연결(실패해도 사람 판정 계속), 설정 `ai.model_dir` (`feature/inference-onnx`) |
+| 2026-12-04 | 7단계 준비: PyInstaller 로 exe 빌드(`scripts/build_exe.py`), exe 기준 설정 경로, `--selftest`, OpenSSL DLL 충돌 해결 (`feature/build-pyinstaller`) |

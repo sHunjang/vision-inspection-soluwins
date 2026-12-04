@@ -15,4 +15,4 @@ dependencies:
       - onnx
       - onnxruntime
       - pytest
-      - ruff
+      - ruff      - pyinstaller   # exe 빌드용 (서버 PC 실행 환경에는 필요 없음)

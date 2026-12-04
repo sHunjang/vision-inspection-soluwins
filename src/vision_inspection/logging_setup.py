@@ -7,6 +7,7 @@ from __future__ import annotations
 
 import logging
 import re
+import sys
 from logging.handlers import TimedRotatingFileHandler
 from pathlib import Path
 
@@ -34,9 +35,11 @@ def setup_logging(cfg: LoggingConfig) -> None:
     file_handler = TimedRotatingFileHandler(
         cfg.dir / LOG_FILE_NAME, when="midnight", backupCount=BACKUP_DAYS, encoding="utf-8"
     )
-    console_handler = logging.StreamHandler()
+    handlers: list[logging.Handler] = [file_handler]
+    if sys.stderr is not None:  # 콘솔 창이 없는 실행 파일에서는 stderr 가 없다
+        handlers.append(logging.StreamHandler())
 
-    for handler in (file_handler, console_handler):
+    for handler in handlers:
         handler.setFormatter(formatter)
         setattr(handler, _HANDLER_TAG, True)
         root.addHandler(handler)
