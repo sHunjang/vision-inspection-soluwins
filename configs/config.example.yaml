@@ -9,6 +9,7 @@ cameras:
 paths:
   data: "../vision-data"   # 촬영 이미지를 저장할 곳 (저장소 밖)
   models: "../vision-models"   # 학습한 모델(.onnx)을 둘 곳 (저장소 밖)
+  logs: "../vision-logs"   # 로그 파일을 둘 곳 (저장소 밖)
 # 검사 화면의 제품 드롭다운 목록 (실제 제품 이름으로 바꾼다)
 products:
   - 제품A

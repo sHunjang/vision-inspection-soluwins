@@ -74,6 +74,7 @@ Copy-Item configs\config.example.yaml configs\config.local.yaml
 | `cameras` | 면별 카메라. USB는 숫자(0, 1, ...), IP 카메라는 `rtsp://계정:비밀번호@IP:554/경로` |
 | `paths.data` | 촬영 이미지를 저장할 폴더 (저장소 밖) |
 | `paths.models` | 학습한 모델을 둘 폴더 (저장소 밖) |
+| `paths.logs` | 로그 파일(`vision.log`)을 둘 폴더 (저장소 밖). 카메라·DB 오류 원인은 여기서 찾는다 |
 | `products` | 제품 드롭다운 목록 |
 | `defect_types` | NG일 때 고르는 불량 유형 |
 | `database` | 사내 PostgreSQL 접속 정보 |
@@ -168,6 +169,7 @@ vision-inspection/
 │  ├─ dataset.py                데이터셋 정리
 │  ├─ train.py                  학습, ONNX 변환 (개발 PC 전용)
 │  ├─ judge.py                  ONNX 판정 (현장 PC)
+│  ├─ logs.py                   로그를 화면과 파일에 남기기
 │  └─ config.py                 설정 읽기
 └─ tests/                     pytest 테스트
 ```
