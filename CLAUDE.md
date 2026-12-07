@@ -35,8 +35,7 @@
 - 셸은 **Windows PowerShell**이다. bash 문법(`export`, `&&`, `rm -rf`, `ls -la`)을 쓰지 않는다.
 - 폴더/파일 생성 명령어가 필요하면 PowerShell(`New-Item` 등)로 함께 제시한다.
 - conda 환경 `vision-dev`(개발, 테스트, 변환용)가 이 PC에 이미 있다. 코드를 실행하기 전에 활성화되어 있는지 확인한다.
-- 환경 정의 파일(`environment.*.yml`)은 새 프로젝트에서 아직 만들지 않았다. 라이브러리가 필요해지는 시점에 하나씩 정하고, 정하면 정의 파일에도 적는다.
-- 서버 PC용 최소 환경(PyTorch 없이 ONNX Runtime만)이 필요한지는 AI를 돌릴 PC가 정해진 뒤에 결정한다.
+- 환경 정의 파일: 개발 PC용 `environment.dev.yml`(학습 도구 포함), 현장 PC용 `environment.runtime.yml`(PyTorch 없이 ONNX Runtime만). 라이브러리를 추가하면 해당 파일에도 적는다.
 - PyTorch 설치(AI 단계): `pip install torch torchvision --index-url https://download.pytorch.org/whl/cu128`
 
 ## 폴더 구조

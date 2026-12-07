@@ -1,0 +1,186 @@
+# vision-inspection
+
+단자대(터미널 블록) 모듈의 외관 검사 프로그램입니다.
+카메라로 제품 5면(앞, 뒤, 왼쪽, 오른쪽, 위)을 동시에 찍고, AI가 정상/불량을 판정한 뒤, 사람이 최종 확인해서 기록합니다.
+
+> 개발 방향과 요구사항은 [docs/requirements.md](docs/requirements.md), 개발 규칙은 [CLAUDE.md](CLAUDE.md)에 있습니다.
+
+## 현재 상태
+
+| 단계 | 내용 | 상태 |
+|---|---|---|
+| 1 | 카메라 1대 촬영, 표시, 저장 | 구현됨 |
+| 2 | 카메라 5대(IP, USB 혼합), OK/NG와 불량 유형 기록 (파일 + DB) | 구현됨 |
+| 3 | 학습용 데이터셋 정리 | 스크립트 구현됨 (현장 사진 수집 대기) |
+| 4 | AI 판정(학습, ONNX 변환, 임계값, 화면 연결) | 구현됨 (현장 사진으로 학습 대기) |
+| 5 | 불량 유형 자동 분류 | 예정 |
+| 6 | 제품 감지 자동 촬영, 배포 | 예정 |
+
+실제 카메라로는 아직 시험하지 못했습니다. 카메라와 검사대가 준비되면 현장에서 확인합니다.
+
+## 검사 한 번의 흐름
+
+```
+제품 선택 → [검사 시작] → 5면 동시 촬영·저장 → AI 판정 → 사람이 OK/NG 확인 → 파일 + DB 기록
+```
+
+- 제품은 드롭다운에서 고르거나 직접 입력합니다. (데이터 수집 때는 제품명을 직접 입력)
+- AI 모델이 없는 제품이나 면은 "AI 모델 없음"으로 표시되고, 사람이 판정합니다.
+- NG는 불량 유형을 하나 이상 체크해야 기록됩니다.
+- 한 면의 카메라가 끊겨도 나머지 면은 계속 동작합니다.
+
+## 두 종류의 PC
+
+| | 개발 PC | 현장 검사 PC |
+|---|---|---|
+| 하는 일 | 코드 개발, 테스트, AI 학습, ONNX 변환 | 촬영, 화면, AI 판정(CPU), 기록 |
+| GPU | 있음 (RTX 5060) | 없음 |
+| 환경 파일 | `environment.dev.yml` | `environment.runtime.yml` |
+| conda 환경 이름 | `vision-dev` | `vision-runtime` |
+| PyTorch | 설치함 | **설치하지 않음** |
+
+현장 PC는 학습 도구 없이 ONNX Runtime만으로 판정합니다. 학습한 모델 파일(`model.onnx`)만 개발 PC에서 현장 PC로 옮깁니다.
+
+## 설치
+
+### 현장 검사 PC
+
+```powershell
+git clone https://github.com/sHunjang/vision-inspection-soluwins.git
+cd vision-inspection-soluwins
+conda env create -f environment.runtime.yml
+conda activate vision-runtime
+```
+
+### 개발 PC
+
+```powershell
+conda env create -f environment.dev.yml
+conda activate vision-dev
+```
+
+(이 PC에는 `vision-dev`가 이미 있습니다.)
+
+## 설정
+
+설정 파일은 Git에 올라가지 않는 `configs/config.local.yaml` 하나입니다. 견본을 복사해서 값을 채웁니다.
+
+```powershell
+Copy-Item configs\config.example.yaml configs\config.local.yaml
+```
+
+| 항목 | 내용 |
+|---|---|
+| `cameras` | 면별 카메라. USB는 숫자(0, 1, ...), IP 카메라는 `rtsp://계정:비밀번호@IP:554/경로` |
+| `paths.data` | 촬영 이미지를 저장할 폴더 (저장소 밖) |
+| `paths.models` | 학습한 모델을 둘 폴더 (저장소 밖) |
+| `products` | 제품 드롭다운 목록 |
+| `defect_types` | NG일 때 고르는 불량 유형 |
+| `database` | 사내 PostgreSQL 접속 정보 |
+
+**카메라 계정, 비밀번호, IP, DB 비밀번호는 `config.local.yaml`에만 적고, 코드나 문서에는 적지 않습니다.**
+
+이미지, 모델, 로그는 저장소 밖(`..\vision-data\`, `..\vision-models\`, `..\vision-logs\`)에 둡니다.
+
+## 사용법
+
+### 1. 처음 한 번: DB 테이블 만들기
+
+```powershell
+python scripts\setup_db.py
+```
+
+### 2. 검사 화면 실행
+
+```powershell
+python scripts\run_app.py
+```
+
+### 3. 카메라만 따로 확인하고 싶을 때
+
+```powershell
+python scripts\capture_one.py   # 카메라 1대: 화면에 보여 주고 s 키로 저장, q 키로 종료
+python scripts\capture_all.py   # 5면 동시 촬영: Enter마다 촬영하고 걸린 시간을 출력
+```
+
+### 4. DB에 못 올린 기록 다시 올리기
+
+DB 서버가 끊겨 있었다면 기록은 파일(`result.json`)에만 남습니다. 서버가 돌아온 뒤:
+
+```powershell
+python scripts\upload_pending.py
+```
+
+이미 올린 기록은 건너뛰므로 여러 번 실행해도 됩니다.
+
+## AI 모델 만들기 (개발 PC)
+
+```powershell
+conda activate vision-dev
+
+# 1. 촬영 사진을 학습용 폴더로 정리 (OK는 normal, NG는 abnormal\불량유형)
+python scripts\prepare_dataset.py
+
+# 2. 제품 하나, 면 하나의 모델 학습 + ONNX 변환
+python scripts\train_model.py 제품A front
+
+# 3. 임계값 정하기 (불량 사진이 있으면 정상과 불량 점수를 비교해서 정함)
+python scripts\set_threshold.py 제품A front
+```
+
+결과는 `..\vision-models\제품A\front\`의 `model.onnx`와 `threshold.json`입니다.
+**현장 PC로는 이 폴더(`..\vision-models\`)를 통째로 복사**하면 됩니다.
+
+- 모델은 제품 × 면 단위입니다. 제품이 3종이면 최대 15개입니다.
+- 학습은 정상 사진만 있으면 됩니다. 불량 사진은 임계값을 정할 때 필요합니다.
+- 정상 사진은 면마다 수십 장 이상 모으는 것을 권장하며, 실제 필요한 장수는 현장에서 확인해야 합니다.
+- 한글 제품명도 쓸 수 있지만, 영문으로 정하면 폴더 문제가 적습니다.
+
+### 알려진 한계
+
+- 이상 탐지 방식은 "전체 모양이 평소와 다른가"를 봅니다. **스티커 번호 순서 뒤바뀜** 같은 작은 차이는 놓칠 수 있어서, 실제 사진으로 확인하기 전에는 잡는다고 가정하지 않습니다.
+- 검사 시간 목표는 한 제품에 약 3초입니다. 개발 PC에서 한 면의 AI 판정은 약 0.013초로 재 보았지만, 5면 촬영 시간과 현장 PC에서의 속도는 아직 모릅니다.
+- 카메라 위치, 조명, 제품 놓는 자리가 달라지면 AI 성능이 떨어집니다. 검사대를 고정하는 것이 중요합니다.
+
+## 폴더 구조
+
+```
+vision-inspection/
+├─ configs/
+│  └─ config.example.yaml     설정 견본 (실제 값은 config.local.yaml, Git 제외)
+├─ docs/
+│  └─ requirements.md         요구사항
+├─ scripts/                   실행하는 파일들
+│  ├─ run_app.py                검사 화면
+│  ├─ setup_db.py               DB 테이블 만들기
+│  ├─ upload_pending.py         못 올린 기록 다시 올리기
+│  ├─ capture_one.py            카메라 1대 확인
+│  ├─ capture_all.py            5면 촬영 확인
+│  ├─ prepare_dataset.py        데이터셋 정리
+│  ├─ train_model.py            학습과 ONNX 변환
+│  └─ set_threshold.py          임계값 정하기
+├─ src/vision_inspection/     프로그램 본체
+│  ├─ camera.py                 카메라 1대: 최신 프레임 읽기, 저장
+│  ├─ multi_camera.py           5면 동시 촬영, 장애 대응
+│  ├─ window.py                 검사 화면 (화면만 다룸)
+│  ├─ records.py                result.json 기록
+│  ├─ db.py                     PostgreSQL 기록
+│  ├─ dataset.py                데이터셋 정리
+│  ├─ train.py                  학습, ONNX 변환 (개발 PC 전용)
+│  ├─ judge.py                  ONNX 판정 (현장 PC)
+│  └─ config.py                 설정 읽기
+└─ tests/                     pytest 테스트
+```
+
+## 개발
+
+```powershell
+conda activate vision-dev
+ruff check src tests scripts   # 코드 검사
+pytest                         # 테스트 (카메라 없이 샘플 영상으로 실행됨)
+```
+
+- Git Flow를 씁니다. `main`(배포), `develop`(개발), `feature/*`(과제 하나당 하나).
+- `main`과 `develop`에는 직접 커밋하지 않고, `feature/*`에서 작업한 뒤 병합합니다.
+- 커밋 메시지는 `타입: 한 줄 설명` (타입: feat, fix, docs, test, refactor, chore).
+- DB 테스트는 `configs/config.local.yaml`의 DB에 접속할 수 있을 때만 실행되고, 아니면 건너뜁니다.
