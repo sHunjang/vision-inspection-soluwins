@@ -1,17 +1,17 @@
-"""검사 화면. 카메라/저장 로직은 다른 파일에 있고, 여기서는 화면만 다룬다."""
+"""검사 화면의 동작. 모양(부품과 스타일)은 widgets.py, 카메라/저장 로직은 다른 파일에 있다."""
 from __future__ import annotations
 
 import logging
+import threading
 import time
 from pathlib import Path
 
-import cv2
-import numpy as np
-from PySide6.QtCore import QObject, Qt, QThread, Signal
-from PySide6.QtGui import QImage, QPixmap
+from PySide6.QtCore import QObject, QThread, Signal
+from PySide6.QtGui import QKeySequence, QShortcut
 from PySide6.QtWidgets import (
     QCheckBox,
     QComboBox,
+    QFrame,
     QGridLayout,
     QHBoxLayout,
     QLabel,
@@ -23,14 +23,15 @@ from PySide6.QtWidgets import (
 
 from vision_inspection.judge import ProductJudge, overall
 from vision_inspection.multi_camera import FACES, CameraSet, save_set
-from vision_inspection.records import read_record, write_record
+from vision_inspection.records import read_record, today_summary, write_record
+from vision_inspection.widgets import FACE_NAMES, STYLE, Banner, FaceCard, StatsCard
 
 log = logging.getLogger(__name__)
-FACE_NAMES = {"front": "앞", "back": "뒤", "left": "왼쪽", "right": "오른쪽", "top": "위"}
+PREVIEW_INTERVAL = 0.2  # 미리보기 갱신 간격(초)
 
 
 class CaptureWorker(QObject):
-    """카메라 촬영과 저장을 화면과 다른 스레드에서 한다. (촬영 중 화면이 멈추지 않게)"""
+    """카메라 촬영과 저장, AI 판정을 화면과 다른 스레드에서 한다. (촬영 중 화면이 멈추지 않게)"""
 
     done = Signal(dict, dict, str, dict)  # 프레임, 오류, 저장 폴더, 면별 AI 결과
 
@@ -51,83 +52,188 @@ class CaptureWorker(QObject):
         self.done.emit(frames, errors, str(self.data_dir / stamp), ai)
 
 
-def to_pixmap(frame: np.ndarray, width: int) -> QPixmap:
-    """OpenCV 프레임(BGR)을 화면에 그릴 수 있는 그림으로 바꾼다."""
-    rgb = cv2.cvtColor(frame, cv2.COLOR_BGR2RGB)
-    h, w, _ = rgb.shape
-    img = QImage(rgb.data, w, h, 3 * w, QImage.Format.Format_RGB888).copy()
-    return QPixmap.fromImage(img).scaledToWidth(width, Qt.TransformationMode.SmoothTransformation)
+class PreviewWorker(QObject):
+    """검사 전에 카메라 위치와 조명을 맞출 수 있도록 5면 영상을 계속 보내 준다."""
+
+    frame_ready = Signal(dict, dict)  # 프레임, 오류
+
+    def __init__(self, cams: CameraSet) -> None:
+        super().__init__()
+        self.cams = cams
+        self._stop = threading.Event()
+        self.paused = threading.Event()  # 검사 중, 판정 대기 중에는 멈춘다
+
+    def run(self) -> None:
+        """멈추라고 할 때까지 일정 간격으로 빠르게 찍어서 화면에 보낸다."""
+        while not self._stop.is_set():
+            if not self.paused.is_set():
+                frames, errors = self.cams.capture(flush=1)
+                if not self.paused.is_set():
+                    self.frame_ready.emit(frames, errors)
+            self._stop.wait(PREVIEW_INTERVAL)
+
+    def stop(self) -> None:
+        """반복을 끝내게 한다."""
+        self._stop.set()
 
 
 class MainWindow(QMainWindow):
-    """제품 선택 → 검사 시작 → 5면 표시 → 사람이 OK/NG 확인."""
+    """제품 선택 → 검사 시작 → 5면과 AI 결과 표시 → 사람이 OK/NG 확인."""
 
     def __init__(self, cams: CameraSet, data_dir: Path, products: list[str],
-                 defect_types: list[str], db=None, judge: ProductJudge | None = None) -> None:
+                 defect_types: list[str], db=None, judge: ProductJudge | None = None,
+                 preview: bool = True) -> None:
         super().__init__()
         self.setWindowTitle("단자대 외관 검사")
+        self.resize(1280, 800)
+        self.setStyleSheet(STYLE)
         self.cams, self.data_dir, self.db, self.judge = cams, data_dir, db, judge
         self.ai: dict = {}
         self.errors: dict[str, str] = {}
         self.folder: Path | None = None
         self._thread: QThread | None = None
+        self._t0 = 0.0
+        self._preview_thread: QThread | None = None
+        self._preview: PreviewWorker | None = None
 
+        # --- 위쪽: 제품 선택과 검사 시작
         self.product = QComboBox()
         self.product.setEditable(True)  # 목록에서 고르거나, 데이터 수집 때는 직접 입력
         self.product.addItems(products)
-        self.start_btn = QPushButton("검사 시작")
-        self.status = QLabel("제품을 고르고 [검사 시작]을 누르세요.")
-
-        top = QHBoxLayout()
-        top.addWidget(QLabel("제품"))
+        self.product.setCurrentIndex(-1)
+        self.product.lineEdit().setPlaceholderText("제품을 고르거나 직접 입력하세요")
+        self.start_btn = QPushButton("검사 시작  (F5)")
+        self.start_btn.setObjectName("start")
+        caption = QLabel("제품")
+        caption.setObjectName("caption")
+        topbar = QFrame()
+        topbar.setObjectName("topbar")
+        top = QHBoxLayout(topbar)
+        top.setContentsMargins(14, 10, 14, 10)
+        top.addWidget(caption)
         top.addWidget(self.product, 1)
         top.addWidget(self.start_btn)
 
-        grid = QGridLayout()
-        self.views: dict[str, QLabel] = {}
-        for i, face in enumerate(FACES):
-            box = QLabel(FACE_NAMES[face])
-            box.setAlignment(Qt.AlignmentFlag.AlignCenter)
-            box.setMinimumSize(320, 240)
-            box.setStyleSheet("background:#222;color:#aaa;")
-            self.views[face] = box
-            grid.addWidget(box, i // 3, i % 3)
+        self.banner = Banner()
 
-        self.ok_btn = QPushButton("OK")
-        self.ng_btn = QPushButton("NG")
+        # --- 가운데: 5면 카드 + 오늘 현황 (3칸 x 2줄)
+        self.cards = {face: FaceCard(face) for face in FACES}
+        self.stats = StatsCard()
+        grid = QGridLayout()
+        grid.setSpacing(10)
+        for i, face in enumerate(FACES):
+            grid.addWidget(self.cards[face], i // 3, i % 3)
+        grid.addWidget(self.stats, 1, 2)
+        for c in range(3):
+            grid.setColumnStretch(c, 1)
+        for r in range(2):
+            grid.setRowStretch(r, 1)
+
+        # --- 아래: 안내 문구, 불량 유형, OK/NG
+        self.status = QLabel("제품을 고르고 [검사 시작]을 누르세요.")
+        self.status.setObjectName("status")
         self.defects = [QCheckBox(d) for d in defect_types]
+        self.ok_btn = QPushButton("OK  (F6)")
+        self.ok_btn.setObjectName("ok")
+        self.ng_btn = QPushButton("NG  (F7)")
+        self.ng_btn.setObjectName("ng")
+        chips = QHBoxLayout()
+        chips.setSpacing(4)
+        label = QLabel("불량 유형 (NG일 때)")
+        label.setObjectName("caption")
+        chips.addWidget(label)
+        for c in self.defects:
+            chips.addWidget(c)
+        chips.addStretch(1)
         bottom = QHBoxLayout()
+        bottom.addLayout(chips, 1)
         bottom.addWidget(self.ok_btn)
         bottom.addWidget(self.ng_btn)
-        for c in self.defects:
-            bottom.addWidget(c)
         self._set_judge_enabled(False)
 
         root = QVBoxLayout()
-        root.addLayout(top)
-        root.addLayout(grid)
+        root.setContentsMargins(14, 12, 14, 12)
+        root.setSpacing(10)
+        root.addWidget(topbar)
+        root.addWidget(self.banner)
+        root.addLayout(grid, 1)
         root.addWidget(self.status)
         root.addLayout(bottom)
         central = QWidget()
+        central.setObjectName("root")
         central.setLayout(root)
         self.setCentralWidget(central)
 
         self.start_btn.clicked.connect(self.start_inspection)
         self.ok_btn.clicked.connect(lambda: self.judge_result("OK"))
         self.ng_btn.clicked.connect(lambda: self.judge_result("NG"))
+        for key, slot in (("F5", self.start_inspection),
+                          ("F6", lambda: self.judge_result("OK")),
+                          ("F7", lambda: self.judge_result("NG"))):
+            QShortcut(QKeySequence(key), self, activated=slot)
 
+        self.refresh_stats()
+        if preview:
+            self.start_preview()
+
+    # ---------- 미리보기
+    def start_preview(self) -> None:
+        """실시간 미리보기를 시작한다."""
+        self._preview = PreviewWorker(self.cams)
+        self._preview_thread = QThread()
+        self._preview.moveToThread(self._preview_thread)
+        self._preview_thread.started.connect(self._preview.run)
+        self._preview.frame_ready.connect(self.on_preview)
+        self._preview_thread.start()
+
+    def on_preview(self, frames: dict, errors: dict) -> None:
+        """미리보기 영상을 카드에 보여 준다. (검사 결과를 보여 주는 동안에는 건드리지 않는다)"""
+        if self.folder is not None or self._thread is not None:
+            return
+        for face, card in self.cards.items():
+            if face in frames:
+                card.set_frame(frames[face])
+                card.set_connected(True)
+            else:
+                card.set_message(errors.get(face, "카메라 없음"))
+                card.set_connected(False, errors.get(face, ""))
+
+    def closeEvent(self, event) -> None:
+        """창을 닫을 때 미리보기 스레드를 정리한다."""
+        if self._preview is not None:
+            self._preview.stop()
+            self._preview_thread.quit()
+            self._preview_thread.wait(3000)
+        super().closeEvent(event)
+
+    def _pause_preview(self, paused: bool) -> None:
+        if self._preview is not None:
+            (self._preview.paused.set if paused else self._preview.paused.clear)()
+
+    # ---------- 검사
     def _set_judge_enabled(self, on: bool) -> None:
         for w in (self.ok_btn, self.ng_btn, *self.defects):
             w.setEnabled(on)
 
+    def refresh_stats(self) -> None:
+        """오늘 현황 카드를 새로 고친다."""
+        self.stats.update_stats(today_summary(self.data_dir))
+
     def start_inspection(self) -> None:
-        """검사 시작 버튼: 다른 스레드에서 촬영을 시작한다."""
+        """검사 시작: 다른 스레드에서 촬영을 시작한다."""
+        if self._thread is not None or not self.start_btn.isEnabled():
+            return
         if not self.product.currentText().strip():
             self.status.setText("제품을 먼저 고르거나 입력하세요.")
             return
         self.start_btn.setEnabled(False)
         self._set_judge_enabled(False)
-        self.status.setText("촬영 중...")
+        self.folder = None
+        self._pause_preview(True)
+        for card in self.cards.values():
+            card.set_result(None)
+        self.banner.show_state("busy", "촬영 중...")
+        self.status.setText("5면을 촬영하고 AI가 판정하는 중입니다.")
         self._t0 = time.perf_counter()
         self._thread = QThread()
         self._worker = CaptureWorker(
@@ -136,24 +242,35 @@ class MainWindow(QMainWindow):
         self._thread.started.connect(self._worker.run)
         self._worker.done.connect(self.on_captured)
         self._worker.done.connect(self._thread.quit)
+        self._thread.finished.connect(self._on_thread_finished)
         self._thread.start()
+
+    def _on_thread_finished(self) -> None:
+        self._thread = None
 
     def on_captured(self, frames: dict, errors: dict, folder: str, ai: dict | None = None) -> None:
         """촬영이 끝나면 5면과 AI 결과를 보여 주고 사람의 판정을 기다린다."""
         self.errors, self.folder, self.ai = errors, Path(folder), ai or {}
-        for face, view in self.views.items():
-            color = {"OK": "#2e7d32", "NG": "#c62828"}.get(
-                self.ai[face].result if face in self.ai else "", "#222")
-            view.setStyleSheet(f"background:#222;color:#aaa;border:4px solid {color};")
+        for face, card in self.cards.items():
             if face in frames:
-                view.setPixmap(to_pixmap(frames[face], 320))
+                card.set_frame(frames[face])
+                card.set_connected(True)
             else:
-                view.setPixmap(QPixmap())
-                view.setText(f"{FACE_NAMES[face]}\n{errors.get(face, '실패')}")
+                card.set_message(errors.get(face, "촬영 실패"))
+                card.set_connected(False, errors.get(face, ""))
+            if face in self.ai:
+                card.set_result(self.ai[face].result, self.ai[face].score)
+            elif face in frames:
+                card.set_no_model()
+        total = overall(self.ai)
+        if total is None:
+            self.banner.show_state("none", "AI 모델 없음  ·  사람이 판정하세요")
+        else:
+            self.banner.show_state(total.lower(), f"AI 판정  {total}")
         sec = time.perf_counter() - self._t0
         bad = f" / 실패: {', '.join(FACE_NAMES[f] for f in errors)}" if errors else ""
         self.status.setText(
-            f"촬영 완료 {sec:.2f}초{bad}. {self.ai_summary()} OK 또는 NG를 눌러 확인하세요.")
+            f"촬영·판정 {sec:.2f}초{bad}. {self.ai_summary()} 확인 후 OK 또는 NG를 눌러 기록하세요.")
         self._set_judge_enabled(True)
         self.start_btn.setEnabled(True)
 
@@ -185,8 +302,14 @@ class MainWindow(QMainWindow):
         note = ""
         if self.db is not None and not self.db.save(self.folder, read_record(self.folder)):
             note = " (DB 저장 실패: 파일에는 저장됨, 나중에 다시 올립니다)"
+        differs = self._differs(result)
         for c in self.defects:
             c.setChecked(False)
         self._set_judge_enabled(False)
         self.folder = None
-        self.status.setText(f"{result} 기록 완료{note}{self._differs(result)}. 다음 제품을 놓고 [검사 시작]을 누르세요.")
+        for card in self.cards.values():
+            card.set_result(None)
+        self.banner.show_state("idle", f"{result} 기록 완료  ·  다음 제품을 놓고 [검사 시작]")
+        self.status.setText(f"{result} 기록 완료{note}{differs}.")
+        self.refresh_stats()
+        self._pause_preview(False)
