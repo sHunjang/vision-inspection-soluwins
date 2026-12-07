@@ -1,0 +1,39 @@
+"""검사 결과를 촬영 폴더 안의 result.json 으로 기록한다. (DB 서버가 정해지면 DB 저장을 더한다)"""
+from __future__ import annotations
+
+import json
+import logging
+from datetime import datetime
+from pathlib import Path
+
+log = logging.getLogger(__name__)
+
+
+def write_record(
+    folder: Path,
+    product: str,
+    human_result: str,
+    defect_types: list[str],
+    errors: dict[str, str],
+    ai_result: str | None = None,
+) -> Path:
+    """한 번의 검사 기록을 folder/result.json 에 쓴다.
+
+    human_result: 사람이 최종 확인한 결과 ("OK" 또는 "NG").
+    ai_result: AI 판정 (아직 AI가 없으면 None).
+    """
+    if human_result not in ("OK", "NG"):
+        raise ValueError("human_result 는 OK 또는 NG 여야 합니다")
+    data = {
+        "time": datetime.now().isoformat(timespec="seconds"),
+        "product": product,
+        "ai_result": ai_result,
+        "human_result": human_result,
+        "defect_types": defect_types if human_result == "NG" else [],
+        "camera_errors": errors,
+    }
+    folder.mkdir(parents=True, exist_ok=True)
+    path = folder / "result.json"
+    path.write_text(json.dumps(data, ensure_ascii=False, indent=2), encoding="utf-8")
+    log.info("기록 저장: %s", path)
+    return path
