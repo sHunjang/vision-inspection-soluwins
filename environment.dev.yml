@@ -1,5 +1,5 @@
 # 개발용 환경: 개발, 테스트, 변환 도구 포함
-# 5단계에서 PyTorch, Anomalib를 이 환경에 추가한다
+# PyTorch 는 CUDA 빌드가 필요해 pip 목록에 넣지 않는다: pip install torch torchvision --index-url https://download.pytorch.org/whl/cu128
 name: vision-dev
 channels:
   - conda-forge
@@ -15,4 +15,7 @@ dependencies:
       - onnx
       - onnxruntime
       - pytest
-      - ruff      - pyinstaller   # exe 빌드용 (서버 PC 실행 환경에는 필요 없음)
+      - ruff
+      - pyinstaller   # exe 빌드용 (서버 PC 실행 환경에는 필요 없음)
+      - anomalib       # 5단계: 이상 탐지 학습 (PyTorch 는 아래 명령으로 따로 설치)
+      - onnxscript     # anomalib 의 ONNX 내보내기에 필요

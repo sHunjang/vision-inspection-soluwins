@@ -33,8 +33,19 @@ python scripts\prepare_dataset.py --export ..\vision-data\export\2026-12-01_2026
 - 기준이 현장에 안 맞으면 `--min-sharpness`, `--min-brightness`, `--max-brightness` 로 조절하고, `--keep-flagged` 로 제외 없이 포함할 수도 있다. **처음에는 `dataset_report.csv` 에서 제외된 사진을 직접 몇 장 열어 보고** 기준이 맞는지 확인한다.
 - 경고가 나오면 읽는다: 학습용 정상이 50장 미만인 면, 불량이 없는 면, 품질 문제로 20% 이상 제외된 면(조명, 초점, 카메라 고정 점검 필요).
 
-## 4. 다음 단계 (5단계)
+## 4. 학습과 ONNX 변환 (5단계)
 
-이 폴더를 Anomalib 의 Folder 데이터로 읽어 면마다 모델을 학습하고 ONNX 로 변환한다. 5단계 시작 전에 PyTorch(`cu128`)를 vision-dev 에 설치한다.
+```powershell
+python scripts\train_anomaly.py --dataset ..\vision-data\dataset-v1 --out ..\vision-models\v1 --version v1
+python scripts\train_anomaly.py --dataset ... --out ..\vision-models\v1 --version v1 --faces 1 2   # 일부 면만
+```
 
-변환한 모델은 프로그램이 읽을 수 있게 `..\vision-models\버전\face1\model.onnx` + `model.json` 형식으로 둔다. 입력과 출력 약속, `model.json` 항목은 `docs/code-guide.md` 의 `inference/` 항목에 있고, 설정 `ai.model_dir` 에 그 폴더를 적으면 켜진다. (프로그램 쪽은 가짜 모델로 이미 검증해 두었다)
+- 면마다 이상 탐지 모델(Anomalib Padim, resnet18)을 학습하고, ONNX 로 변환한 뒤, **프로그램이 쓰는 추론 모듈로 다시 읽어서** 시험용 정상(오경보)과 불량(미검출)을 확인한다. 결과는 `면 N 검증:` 줄로 나온다.
+- 출력 폴더는 새 폴더여야 하고, 결과는 `..\vision-models\v1\faceN\model.onnx` + `model.json` 이다. 설정의 `ai.model_dir` 에 이 폴더를 적으면 검사 화면에 AI 판정이 나온다.
+- 한글 폴더 이름(불량 유형)은 Anomalib 이 거부해서 임시 영문 폴더로 복사해 학습한다. 학습에는 정상/불량 구분만 쓴다.
+- 판정 기준(`threshold`)은 Anomalib 이 보정한 점수의 기본값 0.5 다. 실제 데이터에서 오경보와 미검출을 보고 조정한다. (임시)
+- 가로세로 비율이 다른 사진은 256x256 으로 맞춰 학습한다. 작은 불량을 놓치면 입력 크기를 키우는 것을 검토한다.
+- 첫 학습 때는 resnet18 사전학습 가중치를 인터넷에서 내려받는다. **인터넷이 없는 PC 에서는 학습하지 못한다.** (학습은 개발 PC 에서 한다)
+- 합성 이미지(정상 60, 시험용 정상 15, 불량 10)로 시험했을 때 오경보 0, 미검출 0 이었다. 이는 파이프라인이 이어지는지 확인한 것이고, **실제 제품 사진에서의 성능은 아직 알 수 없다.**
+
+변환한 모델의 입출력 약속(`model.json` 항목)은 `docs\code-guide.md` 의 추론 부분을 본다.
