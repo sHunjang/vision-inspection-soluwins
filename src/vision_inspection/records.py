@@ -37,3 +37,8 @@ def write_record(
     path.write_text(json.dumps(data, ensure_ascii=False, indent=2), encoding="utf-8")
     log.info("기록 저장: %s", path)
     return path
+
+
+def read_record(folder: Path) -> dict:
+    """folder/result.json 을 읽는다."""
+    return json.loads((folder / "result.json").read_text(encoding="utf-8"))

@@ -11,6 +11,7 @@ sys.path.insert(0, str(ROOT / "src"))
 from PySide6.QtWidgets import QApplication
 
 from vision_inspection.config import load_config
+from vision_inspection.db import RecordDb
 from vision_inspection.multi_camera import CameraSet
 from vision_inspection.window import MainWindow
 
@@ -21,11 +22,13 @@ def main() -> None:
     cfg = load_config(ROOT / "configs" / "config.local.yaml")
     app = QApplication(sys.argv)
     cams = CameraSet(cfg["cameras"])
+    db = RecordDb(cfg["database"]) if "database" in cfg else None
     win = MainWindow(
         cams,
         (ROOT / cfg["paths"]["data"]).resolve() / "capture",
         cfg.get("products", []),
         cfg.get("defect_types", []),
+        db,
     )
     win.show()
     code = app.exec()
