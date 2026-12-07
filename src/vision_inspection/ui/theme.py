@@ -21,12 +21,13 @@ PALETTE: dict[str, str] = {
     "accent_dim": "#2B4663",  # 선택된 행 배경
     "ok": "#3FAE5A",
     "ng": "#E5484D",
+    "ng_dim": "#4A2326",  # 선택된 불량 유형 배경
     "warn": "#E0A526",
 }
 
 FONT_FAMILY = "Malgun Gothic"  # 시스템 기본 한글 글꼴
 MONO_FAMILY = "Consolas"  # 숫자, ID 는 고정폭
-RESULT_FONT_PT = 36  # 판정 결과 글자 크기 (팔 길이에서도 읽히게)
+RESULT_FONT_PT = 26  # 판정 결과 글자 크기 (팔 길이에서도 읽히게)
 
 
 def color(name: str) -> QColor:
@@ -52,15 +53,16 @@ QToolTip {{ background: {p['panel']}; color: {p['text']}; border: 1px solid {p['
 
 QFrame#panel {{ background: {p['panel']}; border: 1px solid {p['border']}; border-radius: 2px; }}
 QFrame#panel QLabel {{ background: transparent; }}  /* QWidget 전체가 아니라 QLabel 만: 더 넓게 잡으면 버튼 배경 규칙을 덮어쓴다 */
-QFrame#topBar, QFrame#statusBar {{ background: {p['panel']}; border: none; }}
+QFrame#topBar, QFrame#statusBar, QFrame#actionBar {{ background: {p['panel']}; border: none; }}
 QFrame#topBar {{ border-bottom: 1px solid {p['border']}; }}
-QFrame#statusBar {{ border-top: 1px solid {p['border']}; }}
-QFrame#topBar QLabel, QFrame#statusBar QLabel {{ background: transparent; }}
+QFrame#statusBar, QFrame#actionBar {{ border-top: 1px solid {p['border']}; }}
+QFrame#topBar QLabel, QFrame#statusBar QLabel, QFrame#actionBar QLabel {{ background: transparent; }}
 
 QLabel {{ background: transparent; }}
 QLabel#banner {{ background: {p['warn']}; color: #1A1A1A; font-weight: bold; padding: 6px 16px; }}
 QLabel[role="muted"] {{ color: {p['muted']}; font-size: 9pt; }}
 QLabel[role="mono"] {{ font-family: "{MONO_FAMILY}"; }}
+QLabel[emphasis="true"] {{ font-size: 14pt; }}
 QLabel[role="heading"] {{ color: {p['muted']}; font-size: 9pt; }}
 QLabel#result {{ font-size: {RESULT_FONT_PT}pt; font-weight: bold; }}
 QLabel[level="ok"] {{ color: {p['ok']}; }}
@@ -69,6 +71,10 @@ QLabel[level="error"] {{ color: {p['ng']}; }}
 QLabel[level="accent"] {{ color: {p['accent']}; }}
 QLabel[level="muted"] {{ color: {p['muted']}; }}
 
+QLabel#summary {{ font-size: 13pt; font-weight: bold; padding: 12px 20px; background: {p['panel']}; border-bottom: 1px solid {p['border']}; border-left: 4px solid {p['border']}; }}
+QLabel#summary[level="ok"] {{ border-left-color: {p['ok']}; }}
+QLabel#summary[level="warn"] {{ border-left-color: {p['warn']}; }}
+QLabel#summary[level="error"] {{ border-left-color: {p['ng']}; }}
 QLabel#message {{ padding: 6px 12px; border-bottom: 1px solid {p['border']}; background: {p['panel']}; }}
 QLabel#message[level="warn"] {{ border-left: 3px solid {p['warn']}; }}
 QLabel#message[level="error"] {{ border-left: 3px solid {p['ng']}; }}
@@ -91,6 +97,7 @@ QPushButton[primary="true"]:hover {{ background: #4BBE68; border-color: #4BBE68;
 QPushButton[primary="true"] QLabel {{ color: #0E1A11; font-weight: bold; }}
 QPushButton[primary="true"]:disabled {{ background: #2A3B2F; border-color: #2A3B2F; }}
 QPushButton[primary="true"]:disabled QLabel {{ color: {p['disabled']}; }}
+QPushButton[big="true"] {{ min-height: 60px; }}
 QPushButton[active="true"] {{ border-color: {p['ng']}; }}
 QPushButton[active="true"] QLabel[role="name"] {{ color: {p['ng']}; }}
 
@@ -119,4 +126,7 @@ QListWidget::item {{ padding: 7px 8px; border: none; }}
 QListWidget::item:selected {{ background: {p['accent_dim']}; color: {p['text']}; border-left: 3px solid {p['accent']}; }}
 QListWidget:disabled {{ color: {p['disabled']}; }}
 QListWidget[ngMode="true"] {{ border-color: {p['ng']}; }}
+QListWidget#defects {{ background: {p['bg']}; border: none; border-top: 1px solid {p['ng']}; padding: 4px 10px; }}
+QListWidget#defects::item {{ background: {p['panel']}; border: 1px solid {p['border']}; border-radius: 3px; padding: 12px 22px; }}
+QListWidget#defects::item:selected {{ background: {p['ng_dim']}; border: 1px solid {p['ng']}; color: {p['text']}; }}
 """

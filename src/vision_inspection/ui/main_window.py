@@ -179,10 +179,6 @@ class MainWindow(QMainWindow):
         row = QHBoxLayout(nav)
         row.setContentsMargins(16, 0, 16, 0)
         row.setSpacing(4)
-        title = QLabel(WINDOW_TITLE)
-        title.setProperty("role", "muted")
-        row.addWidget(title)
-        row.addSpacing(24)
         group = QButtonGroup(self)
         self._tabs: list[QPushButton] = []
         for index, (name, key) in enumerate(PAGES):
