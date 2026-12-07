@@ -383,3 +383,32 @@ def test_상태_화면은_재연결_횟수를_보여준다(qapp):
     view.refresh()
     assert "재연결 3회" in view.sections["cameras"].text("cam1")
     assert "재연결" not in view.sections["cameras"].text("cam2")  # 샘플 공급원처럼 알 수 없으면 표시하지 않는다
+
+
+def test_상태_맨_위_요약은_문제가_없으면_모두_정상(qapp):
+    view = StatusView(lambda: _detail(), outbox_warn_count=50, disk_warn_gb=50)
+    view.refresh()
+    assert view.summary_text == "모두 정상"
+    assert view._summary.property("level") == "ok"
+
+
+def test_상태_맨_위_요약은_문제를_한_줄로_알린다(qapp):
+    cameras = tuple(ports.CameraDetail(n, ports.CONNECTED if n not in (3, 4) else ports.DISCONNECTED, 0.2) for n in range(1, 6))
+    view = StatusView(lambda: _detail(cameras=cameras, db_connected=False, pending=3), outbox_warn_count=50, disk_warn_gb=50)
+    view.refresh()
+    assert view.summary_text == "확인 필요: 카메라 3, 4 / DB 끊김"
+    assert view._summary.property("level") == "warn"  # 대기 3건은 아직 기준(50) 미만이라 경고 수준
+
+
+def test_상태_요약은_심각한_문제를_빨강으로_보인다(qapp):
+    view = StatusView(lambda: _detail(pending=60, failed=2, ai_text="오류: 모델 없음"), outbox_warn_count=50, disk_warn_gb=50)
+    view.refresh()
+    assert "전송 대기 60건" in view.summary_text and "전송 불가 2건" in view.summary_text and "AI 모델 오류" in view.summary_text
+    assert view._summary.property("level") == "error"
+
+
+def test_상태_요약은_디스크가_모자라면_알린다(qapp):
+    view = StatusView(lambda: _detail(disk_free_gb=20.0), outbox_warn_count=50, disk_warn_gb=50)
+    view.refresh()
+    assert view.summary_text == "확인 필요: 디스크 20 GB 남음"
+    assert view._summary.property("level") == "warn"
