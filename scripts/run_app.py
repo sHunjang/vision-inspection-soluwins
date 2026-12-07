@@ -4,7 +4,11 @@ from __future__ import annotations
 import sys
 from pathlib import Path
 
-ROOT = Path(__file__).resolve().parents[1]
+# exe 로 묶었을 때는 exe 가 있는 폴더가, 평소에는 저장소 폴더가 기준이다.
+ROOT = (
+    Path(sys.executable).parent if getattr(sys, "frozen", False)
+    else Path(__file__).resolve().parents[1]
+)
 sys.path.insert(0, str(ROOT / "src"))
 
 from PySide6.QtWidgets import QApplication
