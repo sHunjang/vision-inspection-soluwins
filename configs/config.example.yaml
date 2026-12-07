@@ -3,6 +3,7 @@
 # 아래 값은 모두 가짜 예시입니다. 실제 주소, 계정, 비밀번호는 local 파일에만 적습니다.
 camera:
   # rtsp: IP 카메라 / usb: USB 카메라(웹캠 형식) / file: 샘플 영상 폴더 (카메라 없이 개발할 때)
+  # mixed: 면마다 IP, USB, 샘플을 섞어 쓴다 (아래 '면마다 정하기' 참고)
   mode: "rtsp"
   username: "여기에_계정"
   password: "여기에_비밀번호"
@@ -26,6 +27,17 @@ camera:
   usb_fps: 0
   # mode 가 file 일 때만 사용: 면별 샘플 영상/이미지가 들어 있는 폴더
   sample_dir: "D:/vision-data/samples"
+  # 면마다 정하기: mode 를 "mixed" 로 바꾸고 아래 5개를 면 1~5번 순서로 쓴다. (이때 hosts, usb_devices, sample_dir 는 쓰지 않는다)
+  #   IP 카메라: {type: rtsp, host: "주소"}   위의 username, password, rtsp_port, rtsp_path 를 공통으로 쓴다.
+  #              면마다 다르면 username, password, port, path 를 그 줄에 적는다
+  #   USB 카메라: {type: usb, device: 장치번호}   usb_width, usb_height, usb_fps 는 위의 값을 공통으로 쓴다
+  #   샘플 영상:  {type: file, path: "경로"}    (화면에 '샘플 영상 사용 중' 경고가 뜬다)
+  # faces:
+  #   - {type: rtsp, host: "cam1.example.invalid"}
+  #   - {type: rtsp, host: "cam2.example.invalid"}
+  #   - {type: usb, device: 0}
+  #   - {type: usb, device: 1}
+  #   - {type: usb, device: 2}
 
 database:
   host: "db.example.invalid"

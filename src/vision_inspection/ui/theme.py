@@ -58,6 +58,7 @@ QFrame#statusBar {{ border-top: 1px solid {p['border']}; }}
 QFrame#topBar QLabel, QFrame#statusBar QLabel {{ background: transparent; }}
 
 QLabel {{ background: transparent; }}
+QLabel#banner {{ background: {p['warn']}; color: #1A1A1A; font-weight: bold; padding: 6px 16px; }}
 QLabel[role="muted"] {{ color: {p['muted']}; font-size: 9pt; }}
 QLabel[role="mono"] {{ font-family: "{MONO_FAMILY}"; }}
 QLabel[role="heading"] {{ color: {p['muted']}; font-size: 9pt; }}

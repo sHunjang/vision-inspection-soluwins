@@ -21,13 +21,27 @@ logger = logging.getLogger(__name__)
 
 PLACEHOLDER_PREFIX = "여기에_"  # config.example.yaml 의 빈칸 표시
 PLACEHOLDER_HOST_SUFFIX = ".invalid"  # 예시용 가짜 주소
-VALID_CAMERA_MODES = ("rtsp", "usb", "file")
+VALID_CAMERA_MODES = ("rtsp", "usb", "file", "mixed")
+VALID_FACE_TYPES = ("rtsp", "usb", "file")  # mode 가 mixed 일 때 면마다 고르는 종류
 VALID_SSL_MODES = ("disable", "allow", "prefer", "require", "verify-ca", "verify-full")
 VALID_LOG_LEVELS = ("DEBUG", "INFO", "WARNING", "ERROR", "CRITICAL")
 
 
 class ConfigError(Exception):
     """설정 파일이 없거나 값이 잘못되었을 때 발생한다. 메시지는 사용자에게 그대로 보여줄 수 있다."""
+
+
+@dataclass(frozen=True)
+class FaceCameraConfig:
+    """mode 가 mixed 일 때 면 1개의 카메라 설정. type 에 따라 host, device, path 중 하나만 쓴다."""
+
+    type: str
+    host: str = ""  # rtsp: 카메라 주소
+    port: int = 0  # rtsp: 포트
+    path: str = ""  # rtsp: 영상 경로 / file: 샘플 이미지, 영상, 폴더 경로
+    username: str = field(default="", repr=False)  # rtsp
+    password: str = field(default="", repr=False)  # rtsp
+    device: int = -1  # usb: 장치 번호
 
 
 @dataclass(frozen=True)
@@ -46,6 +60,14 @@ class CameraConfig:
     usb_width: int = 0  # 0 이면 카메라 기본값
     usb_height: int = 0
     usb_fps: int = 0
+    faces: tuple[FaceCameraConfig, ...] = ()  # mode 가 mixed 일 때: 면 1~5번의 카메라 설정
+
+    @property
+    def sample_faces(self) -> tuple[int, ...]:
+        """실제 카메라가 아닌 샘플 영상을 쓰는 면 번호. (화면에 경고를 띄우는 데 쓴다)"""
+        if self.mode == "file":
+            return tuple(range(1, NUM_FACES + 1))
+        return tuple(face for face, spec in enumerate(self.faces, start=1) if spec.type == "file")
 
 
 @dataclass(frozen=True)
@@ -174,6 +196,8 @@ def _parse_camera(raw: dict[str, Any]) -> CameraConfig:
 
     max_age = _get(s, "camera", "max_frame_age_ms", int)
     _positive(max_age, "camera.max_frame_age_ms")
+    if mode == "mixed":
+        return _parse_mixed_camera(s, max_age)
     if mode == "usb":
         return _parse_usb_camera(s, max_age)
 
@@ -206,6 +230,84 @@ def _parse_camera(raw: dict[str, Any]) -> CameraConfig:
     )
 
 
+def _parse_usb_sizes(s: dict[str, Any]) -> dict[str, int]:
+    """USB 카메라의 화면 크기와 초당 프레임 수(usb_width, usb_height, usb_fps)를 읽는다. 0 은 카메라 기본값."""
+    sizes = {}
+    for key in ("usb_width", "usb_height", "usb_fps"):
+        value = s.get(key, 0)
+        if not isinstance(value, int) or isinstance(value, bool) or value < 0:
+            raise ConfigError(f"설정 'camera.{key}' 는 0 이상의 정수여야 합니다 (0 은 카메라 기본값). 입력값: {value!r}")
+        sizes[key] = value
+    if (sizes["usb_width"] > 0) != (sizes["usb_height"] > 0):
+        raise ConfigError("설정 'camera.usb_width' 와 'camera.usb_height' 는 함께 입력하거나 함께 비워야 합니다")
+    return sizes
+
+
+def _text(entry: dict[str, Any], key: str, default: str, where: str) -> str:
+    """면 설정 항목 하나를 문자열로 읽는다. 없으면 default."""
+    value = entry.get(key, default)
+    if not isinstance(value, str):
+        raise ConfigError(f"설정 '{where}.{key}' 는 문자열이어야 합니다 (입력값: {value!r})")
+    return value
+
+
+def _parse_face_camera(entry: object, index: int, s: dict[str, Any]) -> FaceCameraConfig:
+    """mixed 모드의 면 1개 설정을 읽는다. IP 카메라의 계정, 포트, 경로는 면에 없으면 camera 의 공통 값을 쓴다."""
+    where = f"camera.faces[{index}]"
+    if not isinstance(entry, dict):
+        raise ConfigError(f"설정 '{where}' 는 type 등을 가진 항목이어야 합니다")
+    kind = entry.get("type")
+    if kind not in VALID_FACE_TYPES:
+        raise ConfigError(f"설정 '{where}.type' 은 {VALID_FACE_TYPES} 중 하나여야 합니다 (입력값: {kind!r})")
+
+    if kind == "usb":
+        device = entry.get("device")
+        if not isinstance(device, int) or isinstance(device, bool) or device < 0:
+            raise ConfigError(f"설정 '{where}.device' 는 0 이상의 정수(장치 번호)여야 합니다 (입력값: {device!r})")
+        return FaceCameraConfig(type="usb", device=device)
+
+    if kind == "file":
+        path = _text(entry, "path", "", where)
+        if not path:
+            raise ConfigError(f"설정 '{where}.path' 가 필요합니다 (샘플 이미지, 영상, 폴더)")
+        return FaceCameraConfig(type="file", path=path)
+
+    host = _text(entry, "host", "", where)
+    if not host:
+        raise ConfigError(f"설정 '{where}.host' 가 필요합니다 (IP 카메라 주소)")
+    username = _text(entry, "username", _text(s, "username", "", "camera"), where)
+    password = _text(entry, "password", _text(s, "password", "", "camera"), where)
+    path = _text(entry, "path", _text(s, "rtsp_path", "", "camera"), where)
+    port = entry.get("port", s.get("rtsp_port", 554))
+    if not path:
+        raise ConfigError(f"설정 '{where}.path' 또는 'camera.rtsp_path' 가 필요합니다 (영상 경로, 예: /stream1)")
+    if not isinstance(port, int) or isinstance(port, bool) or not 1 <= port <= 65535:
+        raise ConfigError(f"설정 '{where}.port' 는 1~65535 여야 합니다 (입력값: {port!r})")
+    _reject_placeholder(host, f"{where}.host")
+    if username or password:
+        _reject_placeholder(username, f"{where} 의 계정")
+        _reject_placeholder(password, f"{where} 의 비밀번호")
+    return FaceCameraConfig(type="rtsp", host=host, port=port, path=path, username=username, password=password)
+
+
+def _parse_mixed_camera(s: dict[str, Any], max_age: int) -> CameraConfig:
+    """mode 가 mixed 일 때의 camera 섹션. 면 5개를 각각 rtsp, usb, file 중 하나로 정한다."""
+    entries = _get(s, "camera", "faces", list)
+    if len(entries) != NUM_FACES:
+        raise ConfigError(f"설정 'camera.faces' 는 면 설정 {NUM_FACES}개여야 합니다 (입력 {len(entries)}개)")
+    faces = tuple(_parse_face_camera(entry, i, s) for i, entry in enumerate(entries, start=1))
+    devices = [f.device for f in faces if f.type == "usb"]
+    if len(set(devices)) != len(devices):
+        raise ConfigError("설정 'camera.faces' 의 USB 장치 번호가 서로 겹칩니다")
+    sizes = _parse_usb_sizes(s)
+    return CameraConfig(
+        mode="mixed", username="", password="", hosts=(), rtsp_port=0, rtsp_path="", max_frame_age_ms=max_age,
+        sample_dir=None,
+        usb_width=sizes["usb_width"], usb_height=sizes["usb_height"], usb_fps=sizes["usb_fps"],
+        faces=faces,
+    )
+
+
 def _parse_usb_camera(s: dict[str, Any], max_age: int) -> CameraConfig:
     """mode 가 usb 일 때의 camera 섹션. 주소와 계정은 필요 없고 장치 번호 5개가 필요하다."""
     devices = _get(s, "camera", "usb_devices", list)
@@ -215,14 +317,7 @@ def _parse_usb_camera(s: dict[str, Any], max_age: int) -> CameraConfig:
         or len(set(devices)) != NUM_FACES
     ):
         raise ConfigError(f"설정 'camera.usb_devices' 는 서로 다른 0 이상의 정수(장치 번호) {NUM_FACES}개여야 합니다")
-    sizes = {}
-    for key in ("usb_width", "usb_height", "usb_fps"):
-        value = s.get(key, 0)
-        if not isinstance(value, int) or isinstance(value, bool) or value < 0:
-            raise ConfigError(f"설정 'camera.{key}' 는 0 이상의 정수여야 합니다 (0 은 카메라 기본값). 입력값: {value!r}")
-        sizes[key] = value
-    if (sizes["usb_width"] > 0) != (sizes["usb_height"] > 0):
-        raise ConfigError("설정 'camera.usb_width' 와 'camera.usb_height' 는 함께 입력하거나 함께 비워야 합니다")
+    sizes = _parse_usb_sizes(s)
     sample_dir_raw = s.get("sample_dir")
     return CameraConfig(
         mode="usb", username="", password="", hosts=(), rtsp_port=0, rtsp_path="", max_frame_age_ms=max_age,

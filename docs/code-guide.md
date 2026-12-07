@@ -241,6 +241,13 @@ vision-inspection/
 - **테스트**: `tests/test_rtsp_source.py` (가짜 읽기 도구로 연결, 끊김, 재연결, 읽기 멈춤, 비밀번호 노출 여부. 영상 파일을 같은 FFmpeg 경로로 여는 실물 확인 1개)
 - **한계**: 실제 카메라로는 아직 확인하지 못했다. 현장에서 `scripts\check_cameras.py`로 먼저 확인한다.
 
+### IP 카메라와 USB 카메라 섞어 쓰기 (`camera.mode: "mixed"`)
+- **하는 일**: 면마다 카메라 종류를 따로 정한다. 설정 `camera.faces` 에 면 1~5번 순서로 5개를 적는다: `{type: rtsp, host: ...}`, `{type: usb, device: 번호}`, `{type: file, path: ...}`.
+- **공통 값**: IP 카메라의 `username`, `password`, `rtsp_port`(기본 554), `rtsp_path` 는 `camera` 에 한 번 적으면 모든 IP 면이 쓰고, 면마다 다르면 그 줄에 `username`, `password`, `port`, `path` 를 적는다. USB 의 `usb_width`, `usb_height`, `usb_fps` 도 공통이다.
+- **검사하는 것**: 면이 정확히 5개인지, 종류가 맞는지, USB 장치 번호가 겹치지 않는지, 예시 값(`*.example.invalid`)이 남아 있지 않은지. 어긋나면 면 번호와 항목 이름을 알려 주며 시작하지 않는다.
+- **샘플 경고**: 샘플 영상(`file`)을 쓰는 면이 하나라도 있으면(`file` 모드 포함) 화면 맨 위에 주황색 경고 줄과 창 제목, 시작 로그에 "샘플 영상 사용 중 (면 N)" 이 나온다. 실제 카메라인 줄 알고 가짜 이미지를 모으는 실수를 막기 위한 것이다.
+- **코드 위치**: 설정 읽기 `config.py`(`FaceCameraConfig`, `_parse_mixed_camera`), 공급원 만들기 `camera/factory.py`(`_mixed_source`), 경고 `app.py`(`_sample_banner`), 표시 `ui/main_window.py`(`banner`).
+
 ### `src/vision_inspection/camera/usb_source.py` (USB 카메라)
 - **하는 일**: USB 카메라(UVC, 웹캠 형식) 1대에서 프레임을 받는다. 읽기 스레드, 최신 프레임, 끊김 감지, 재연결은 `RtspSource`를 그대로 물려받고, **연결 방법만** 장치 번호(0, 1, 2 ...)로 바꾼 것이다.
 - **설정**: `camera.mode: "usb"`, `camera.usb_devices: [면1의 번호, ..., 면5의 번호]`(서로 다른 0 이상 정수 5개), 선택으로 `usb_width`, `usb_height`, `usb_fps`(0이면 카메라 기본값). usb 모드에서는 주소, 계정, 비밀번호가 필요 없다.
