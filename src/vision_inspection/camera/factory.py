@@ -1,6 +1,7 @@
 """설정(CameraConfig)에 맞는 프레임 공급원 5개를 만든다.
 
 mode 가 file 이면 샘플 영상(FileSource), rtsp 이면 IP 카메라(RtspSource), usb 이면 USB 카메라(UsbSource)를 쓴다.
+mixed 이면 면마다 설정(faces)의 종류에 따라 위 셋을 섞어 쓴다.
 """
 
 from __future__ import annotations
@@ -16,7 +17,7 @@ from vision_inspection.camera.file_source import (
 )
 from vision_inspection.camera.rtsp_source import RtspSource, build_rtsp_url
 from vision_inspection.camera.usb_source import UsbSource
-from vision_inspection.config import CameraConfig
+from vision_inspection.config import CameraConfig, FaceCameraConfig
 from vision_inspection.domain.models import NUM_FACES
 
 logger = logging.getLogger(__name__)
@@ -62,7 +63,26 @@ def build_sources(config: CameraConfig) -> list[FrameSource]:
             UsbSource(face, index, config.usb_width, config.usb_height, config.usb_fps)
             for face, index in enumerate(config.usb_devices, start=1)
         ]
-    raise ValueError(f"알 수 없는 camera.mode 입니다: {config.mode!r} (rtsp, usb, file)")
+    if config.mode == "mixed":
+        if len(config.faces) != NUM_FACES:
+            raise ValueError(f"camera.faces 는 {NUM_FACES}개여야 합니다")
+        return [_mixed_source(config, face, spec) for face, spec in enumerate(config.faces, start=1)]
+    raise ValueError(f"알 수 없는 camera.mode 입니다: {config.mode!r} (rtsp, usb, file, mixed)")
+
+
+def _mixed_source(config: CameraConfig, face: int, spec: FaceCameraConfig) -> FrameSource:
+    """mixed 모드에서 면 1개의 공급원. 종류에 따라 IP 카메라, USB 카메라, 샘플 영상 중 하나를 만든다."""
+    if spec.type == "rtsp":
+        url = build_rtsp_url(spec.username, spec.password, spec.host, spec.port, spec.path)
+        return RtspSource(face, url, build_rtsp_url("", "", spec.host, spec.port, spec.path))
+    if spec.type == "usb":
+        return UsbSource(face, spec.device, config.usb_width, config.usb_height, config.usb_fps)
+    if spec.type == "file":
+        path = Path(spec.path)
+        if not path.exists():
+            logger.warning("면 %d 샘플이 없습니다: %s", face, path)
+        return FileSource(face, path, fps=SAMPLE_FPS)
+    raise ValueError(f"알 수 없는 면 종류입니다: {spec.type!r} (rtsp, usb, file)")
 
 
 def _rtsp_source(config: CameraConfig, face: int, host: str) -> RtspSource:
