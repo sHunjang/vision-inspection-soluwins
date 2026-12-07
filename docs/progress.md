@@ -84,3 +84,4 @@
 | 2026-12-04 | 5~6단계 준비: ONNX Runtime 추론 모듈(가짜 모델로 검증), 검사 흐름과 화면에 AI 판정 연결(실패해도 사람 판정 계속), 설정 `ai.model_dir` (`feature/inference-onnx`) |
 | 2026-12-04 | 7단계 준비: PyInstaller 로 exe 빌드(`scripts/build_exe.py`), exe 기준 설정 경로, `--selftest`, OpenSSL DLL 충돌 해결 (`feature/build-pyinstaller`) |
 | 2026-12-04 | 7단계 준비: 배포 zip 만들기(`package_release.py`), 설치/자동 실행 등록/버전 되돌리기(`install.ps1`), 배포 문서 (`feature/package-release`) |
+| 2026-12-07 | 5단계 시작: PyTorch(cu128)와 Anomalib 설치, 학습→ONNX 변환→추론 검증 스크립트(`train_anomaly.py`), 합성 데이터로 흐름 확인 (`feature/anomaly-poc`) |
