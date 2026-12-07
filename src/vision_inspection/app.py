@@ -23,6 +23,7 @@ from vision_inspection.config import AiConfig, AppConfig, ConfigError, load_conf
 from vision_inspection.core.inspection_service import InspectionService, ServiceState
 from vision_inspection.domain.defects import DEFAULT_DEFECT_TYPES
 from vision_inspection.domain.history import HistoryError
+from vision_inspection.domain.models import NUM_FACES
 from vision_inspection.inference.base import Inferencer, ModelError
 from vision_inspection.inference.loader import load_inferencer
 from vision_inspection.logging_setup import recent_problems, setup_logging
@@ -187,8 +188,17 @@ def build_window(config: AppConfig) -> tuple[MainWindow, Callable[[], None]]:
         outbox_warn_count=config.alert.outbox_warn_count,
         disk_warn_gb=config.alert.disk_free_warn_gb,
         on_close=shutdown,
+        banner=_sample_banner(config.camera.sample_faces),
     )
     return window, shutdown
+
+
+def _sample_banner(sample_faces: tuple[int, ...]) -> str | None:
+    """샘플 영상을 쓰는 면이 있으면 화면에 띄울 경고 문구를 만든다. 없으면 None."""
+    if not sample_faces:
+        return None
+    which = "모든 면" if len(sample_faces) == NUM_FACES else "면 " + ", ".join(str(f) for f in sample_faces)
+    return f"샘플 영상 사용 중 ({which}) - 실제 카메라가 아닙니다. 수집한 사진은 학습에 쓰지 마세요"
 
 
 def check_runtime() -> bool:
@@ -220,6 +230,8 @@ def run(config_path: Path = DEFAULT_CONFIG_PATH, selftest_ms: int | None = None)
         return 2
     setup_logging(config.logging)
     logger.info("PCB 외관 검사 v%s 를 시작합니다 (카메라 모드: %s)", __version__, config.camera.mode)
+    if config.camera.sample_faces:
+        logger.warning("샘플 영상을 쓰는 면이 있습니다 (면 %s). 실제 카메라가 아닙니다", ", ".join(map(str, config.camera.sample_faces)))
 
     try:
         window, _shutdown = build_window(config)

@@ -134,10 +134,12 @@ class MainWindow(QMainWindow):
         outbox_warn_count: int,
         disk_warn_gb: float,
         on_close: Callable[[], None] | None = None,
+        banner: str | None = None,
     ) -> None:
-        """view 는 검사 화면, history_view 는 이력 화면, status_view 는 상태 화면, status_provider 는 상태 정보를 돌려주는 함수, camera_views 는 카메라 상태 확인용."""
+        """view 는 검사 화면, history_view 는 이력 화면, status_view 는 상태 화면, status_provider 는 상태 정보를 돌려주는 함수, camera_views 는 카메라 상태 확인용.
+        banner 가 있으면 화면 맨 위에 눈에 띄는 경고 줄과 창 제목에 그 문구를 보여준다. (예: 샘플 영상 사용 중)"""
         super().__init__()
-        self.setWindowTitle(f"{WINDOW_TITLE}  v{__version__}")
+        self.setWindowTitle(f"{WINDOW_TITLE}  v{__version__}" + (f"  [{banner}]" if banner else ""))
         self.setMinimumSize(1280, 720)
         self.resize(1600, 900)
         self._view = view
@@ -151,6 +153,10 @@ class MainWindow(QMainWindow):
         layout = QVBoxLayout(central)
         layout.setContentsMargins(0, 0, 0, 0)
         layout.setSpacing(0)
+        self.banner = QLabel(banner or "")
+        self.banner.setObjectName("banner")
+        self.banner.setVisible(bool(banner))
+        layout.addWidget(self.banner)
         layout.addWidget(self._build_nav())
         self._pages = QStackedWidget()
         for page in (view, history_view, status_view):
