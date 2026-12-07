@@ -21,7 +21,9 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
-from vision_inspection.judge import ProductJudge, overall
+from vision_inspection.camera import save_frame
+from vision_inspection.heatmap import make_overlay
+from vision_inspection.judge import FaceResult, ProductJudge, overall
 from vision_inspection.multi_camera import FACES, CameraSet, save_set
 from vision_inspection.records import month_summary, read_record, today_summary, write_record
 from vision_inspection.widgets import (
@@ -58,6 +60,11 @@ class CaptureWorker(QObject):
         stamp = time.strftime("%Y%m%d_%H%M%S")
         save_set(frames, self.data_dir, stamp)
         ai = self.judge.judge(self.product, frames) if self.judge else {}
+        # NG 인 면은 이상 위치를 겹친 사진도 같은 폴더에 남긴다. (나중에 왜 NG 였는지 볼 수 있게)
+        for face, r in ai.items():
+            if r.result == "NG" and r.anomaly_map is not None:
+                save_frame(make_overlay(frames[face], r.anomaly_map, r.threshold),
+                           self.data_dir / stamp, f"{face}_heatmap.jpg")
         self.done.emit(frames, errors, str(self.data_dir / stamp), ai)
 
 
@@ -98,6 +105,7 @@ class MainWindow(QMainWindow):
         self.setStyleSheet(STYLE)
         self.cams, self.data_dir, self.db, self.judge = cams, data_dir, db, judge
         self.ai: dict = {}
+        self.frames: dict = {}
         self.errors: dict[str, str] = {}
         self.folder: Path | None = None
         self._thread: QThread | None = None
@@ -119,6 +127,9 @@ class MainWindow(QMainWindow):
         sub.setObjectName("appSub")
         caption = QLabel("제품")
         caption.setObjectName("caption")
+        self.heat_toggle = QCheckBox("결함 위치 표시 (히트맵)")
+        self.heat_toggle.setChecked(True)
+        self.heat_toggle.setToolTip("AI가 이상하다고 본 위치를 NG인 면의 사진 위에 붉게 표시합니다")
         self.last = LastCard()
         self.today = DonutCard("오늘 검사")
         self.month = DonutCard("이번 달 검사")
@@ -135,6 +146,7 @@ class MainWindow(QMainWindow):
         side.addWidget(caption)
         side.addWidget(self.product)
         side.addWidget(self.start_btn)
+        side.addWidget(self.heat_toggle)
         side.addSpacing(4)
         side.addWidget(self.last)
         side.addWidget(self.today)
@@ -195,6 +207,7 @@ class MainWindow(QMainWindow):
         self.setCentralWidget(central)
 
         self.start_btn.clicked.connect(self.start_inspection)
+        self.heat_toggle.toggled.connect(lambda _: self._show_result_frames())
         self.ok_btn.clicked.connect(lambda: self.judge_result("OK"))
         self.ng_btn.clicked.connect(lambda: self.judge_result("NG"))
         for key, slot in (("F5", self.start_inspection),
@@ -287,9 +300,10 @@ class MainWindow(QMainWindow):
     def on_captured(self, frames: dict, errors: dict, folder: str, ai: dict | None = None) -> None:
         """촬영이 끝나면 5면과 AI 결과를 보여 주고 사람의 판정을 기다린다."""
         self.errors, self.folder, self.ai = errors, Path(folder), ai or {}
+        self.frames = frames
         for face, card in self.cards.items():
             if face in frames:
-                card.set_frame(frames[face])
+                card.set_frame(self._frame_to_show(face))
                 card.set_connected(True)
                 self.devices.set_state(face, True)
             else:
@@ -311,6 +325,23 @@ class MainWindow(QMainWindow):
             f"촬영·판정 {sec:.2f}초{bad}. {self.ai_summary()} 확인 후 OK 또는 NG를 눌러 기록하세요.")
         self._set_judge_enabled(True)
         self.start_btn.setEnabled(True)
+
+    def _frame_to_show(self, face: str):
+        """결과 화면에 보여 줄 사진. 히트맵이 켜져 있고 NG 인 면이면 이상 위치를 겹친 사진."""
+        frame = self.frames[face]
+        r: FaceResult | None = self.ai.get(face)
+        if (self.heat_toggle.isChecked() and r is not None and r.result == "NG"
+                and r.anomaly_map is not None):
+            return make_overlay(frame, r.anomaly_map, r.threshold)
+        return frame
+
+    def _show_result_frames(self) -> None:
+        """히트맵 표시를 켜고 끌 때, 판정 대기 중인 사진을 다시 그린다."""
+        if self.folder is None:
+            return
+        for face, card in self.cards.items():
+            if face in self.frames:
+                card.set_frame(self._frame_to_show(face))
 
     def ai_summary(self) -> str:
         """AI 결과를 한 줄로 만든다. 예: AI 판정 NG (앞 OK 117, 위 NG 193)"""

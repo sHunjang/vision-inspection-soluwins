@@ -26,6 +26,8 @@ class FaceResult:
     score: float
     result: str  # "OK" 또는 "NG"
     seconds: float
+    threshold: float = 0.0
+    anomaly_map: np.ndarray | None = None  # 픽셀별 이상 정도 (256x256). 모델에 없으면 None
 
 
 class FaceJudge:
@@ -41,18 +43,27 @@ class FaceJudge:
             raise FileNotFoundError(f"임계값 파일이 없습니다: {th}")
         self.threshold = float(json.loads(th.read_text(encoding="utf-8"))["threshold"])
         self.input_name = self.session.get_inputs()[0].name
+        self.output_names = [o.name for o in self.session.get_outputs()]
+
+    def run(self, frame_bgr: np.ndarray) -> tuple[float, np.ndarray | None]:
+        """사진 한 장의 (이상 점수, 이상 위치 지도)를 돌려준다. 지도가 없는 모델이면 None."""
+        rgb = cv2.cvtColor(cv2.resize(frame_bgr, (INPUT_SIZE, INPUT_SIZE)), cv2.COLOR_BGR2RGB)
+        x = (rgb.astype(np.float32) / 255.0).transpose(2, 0, 1)[None]
+        out = dict(zip(self.output_names, self.session.run(None, {self.input_name: x}),
+                       strict=True))
+        amap = out.get("anomaly_map")
+        return float(out["pred_score"][0, 0]), (amap[0, 0] if amap is not None else None)
 
     def score(self, frame_bgr: np.ndarray) -> float:
         """사진 한 장의 이상 점수를 돌려준다."""
-        rgb = cv2.cvtColor(cv2.resize(frame_bgr, (INPUT_SIZE, INPUT_SIZE)), cv2.COLOR_BGR2RGB)
-        x = (rgb.astype(np.float32) / 255.0).transpose(2, 0, 1)[None]
-        return float(self.session.run(None, {self.input_name: x})[0][0, 0])
+        return self.run(frame_bgr)[0]
 
     def judge(self, frame_bgr: np.ndarray) -> FaceResult:
         """점수를 임계값과 비교해 OK/NG 를 정한다."""
         t0 = time.perf_counter()
-        s = self.score(frame_bgr)
-        return FaceResult(s, "NG" if s >= self.threshold else "OK", time.perf_counter() - t0)
+        s, amap = self.run(frame_bgr)
+        return FaceResult(s, "NG" if s >= self.threshold else "OK",
+                          time.perf_counter() - t0, self.threshold, amap)
 
 
 class ProductJudge:
