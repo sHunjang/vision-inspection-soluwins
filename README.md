@@ -104,6 +104,19 @@ python scripts\capture_one.py   # 카메라 1대: 화면에 보여 주고 s 키�
 python scripts\capture_all.py   # 5면 동시 촬영: Enter마다 촬영하고 걸린 시간을 출력
 ```
 
+### 카메라 없이 프로그램 시험하기
+
+`docs`의 기판 샘플 사진으로 가짜 카메라 영상 5개를 만들어서 실제 카메라처럼 쓸 수 있습니다.
+
+```powershell
+python scripts\make_sample_media.py                              # 처음 한 번
+python scriptsun_app.py configs\config.sample.local.yaml       # 시험용 설정으로 실행
+```
+
+- 시험 사진은 `..ision-data\_sample_capture`에 따로 저장되어 진짜 데이터와 섞이지 않습니다.
+- 영상은 끝에 닿으면 처음으로 돌아가므로 `검사 시작`을 몇 번이든 누를 수 있습니다.
+- 제품 `poc`를 고르면 앞면에 시험용 AI 모델이 적용됩니다. 다른 제품은 "AI 모델 없음"으로 나옵니다.
+
 ### 4. DB에 못 올린 기록 다시 올리기
 
 DB 서버가 끊겨 있었다면 기록은 파일(`result.json`)에만 남습니다. 서버가 돌아온 뒤:
@@ -157,6 +170,7 @@ vision-inspection/
 │  ├─ upload_pending.py         못 올린 기록 다시 올리기
 │  ├─ capture_one.py            카메라 1대 확인
 │  ├─ capture_all.py            5면 촬영 확인
+│  ├─ make_sample_media.py      카메라 없이 시험하는 가짜 영상 만들기
 │  ├─ prepare_dataset.py        데이터셋 정리
 │  ├─ train_model.py            학습과 ONNX 변환
 │  └─ set_threshold.py          임계값 정하기

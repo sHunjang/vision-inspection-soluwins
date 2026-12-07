@@ -34,3 +34,10 @@ def test_save_frame_korean_folder(tmp_path):
     frame = np.zeros((10, 10, 3), np.uint8)
     path = save_frame(frame, tmp_path / "한글폴더")
     assert path.exists() and path.stat().st_size > 0
+
+
+def test_video_file_loops_at_end(sample_video):
+    cap = open_camera(str(sample_video))
+    for _ in range(5):  # 영상은 10프레임뿐이라 여러 번 읽으면 끝을 넘는다
+        assert grab_latest(cap, flush=5) is not None
+    cap.release()

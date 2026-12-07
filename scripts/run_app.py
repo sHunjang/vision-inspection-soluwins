@@ -19,7 +19,9 @@ from vision_inspection.window import MainWindow
 
 def main() -> None:
     """설정을 읽어 카메라를 열고 검사 화면을 띄운다."""
-    cfg = load_config(ROOT / "configs" / "config.local.yaml")
+    # 설정 파일을 바꿔서 실행할 수 있다. 예: python scripts/run_app.py configs/config.sample.local.yaml
+    config_path = Path(sys.argv[1]) if len(sys.argv) > 1 else ROOT / "configs" / "config.local.yaml"
+    cfg = load_config(config_path)
     logs = cfg["paths"].get("logs")
     setup_logging((ROOT / logs).resolve() if logs else None)
     app = QApplication(sys.argv)

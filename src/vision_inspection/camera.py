@@ -30,6 +30,10 @@ def grab_latest(cap: cv2.VideoCapture, flush: int = 5) -> np.ndarray:
     frame = None
     for _ in range(max(flush, 1)):
         ok, img = cap.read()
+        if not ok:
+            # 영상 파일(시험용)은 끝에 닿으면 처음으로 돌려서 계속 읽는다. 진짜 카메라에는 영향 없다.
+            cap.set(cv2.CAP_PROP_POS_FRAMES, 0)
+            ok, img = cap.read()
         if ok:
             frame = img
     if frame is None:
