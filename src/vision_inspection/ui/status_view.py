@@ -152,8 +152,12 @@ class StatusView(QWidget):
         log_box.addWidget(log_title)
         log_box.addWidget(self._log, 1)
 
+        self._summary = QLabel()
+        self._summary.setObjectName("summary")
+
         root = QVBoxLayout(self)
         root.setContentsMargins(0, 0, 0, 0)
+        root.addWidget(self._summary)
         root.addLayout(grid, 3)
         root.addLayout(log_box, 2)
 
@@ -186,7 +190,8 @@ class StatusView(QWidget):
         bottom = QHBoxLayout()
         range_label = QLabel("기간")
         range_label.setProperty("role", "muted")
-        for widget in (range_label, self._from, QLabel("~"), self._to, self._export_button):
+        tilde = QLabel("~")
+        for widget in (range_label, self._from, tilde, self._to, self._export_button):
             bottom.addWidget(widget)
         bottom.addStretch(1)
         self._usb.add_layout(top)
@@ -194,7 +199,7 @@ class StatusView(QWidget):
         for button in (self._backup_button, self._export_button, self._stop_button):
             button.setMinimumWidth(96)
         if self._usb_port is None:
-            for widget in (self._backup_button, self._export_button, self._stop_button, self._from, self._to, range_label):
+            for widget in (self._backup_button, self._export_button, self._stop_button, self._from, self._to, range_label, tilde):
                 widget.hide()
         self._update_usb_buttons("-")
 
@@ -289,6 +294,7 @@ class StatusView(QWidget):
         except Exception:
             logger.exception("상태 화면 갱신 중 오류")
             return
+        self._show_summary(info)
         self._show_cameras(info)
         self._show_db(info)
         self._show_storage(info)
@@ -298,6 +304,39 @@ class StatusView(QWidget):
         if text != self._log.toPlainText():
             self._log.setPlainText(text)
             self._log.verticalScrollBar().setValue(self._log.verticalScrollBar().maximum())
+
+    @property
+    def summary_text(self) -> str:
+        """맨 위 한 줄 요약. (테스트용)"""
+        return self._summary.text()
+
+    def _show_summary(self, info: ports.DetailedStatus) -> None:
+        """맨 위에 '모두 정상' 또는 '확인 필요: ...' 를 한 줄로 보여준다. 자세한 내용은 아래 구역에서 본다."""
+        problems: list[str] = []
+        severe = False
+        down = [str(c.face) for c in info.cameras if c.state != ports.CONNECTED]
+        if down:
+            problems.append("카메라 " + ", ".join(down))
+        if info.db_connected is False:
+            problems.append("DB 끊김")
+        if info.pending >= self._outbox_warn:
+            problems.append(f"전송 대기 {info.pending}건")
+            severe = True
+        if info.failed:
+            problems.append(f"전송 불가 {info.failed}건")
+            severe = True
+        if info.disk_free_gb is not None and info.disk_free_gb < self._disk_warn:
+            problems.append(f"디스크 {info.disk_free_gb:,.0f} GB 남음")
+            severe = severe or info.disk_free_gb < DISK_BLOCK_GB
+        if info.ai_text.startswith("오류"):
+            problems.append("AI 모델 오류")
+            severe = True
+        if problems:
+            self._summary.setText("확인 필요: " + " / ".join(problems))
+            set_level(self._summary, "error" if severe else "warn")
+        else:
+            self._summary.setText("모두 정상")
+            set_level(self._summary, "ok")
 
     def _show_cameras(self, info: ports.DetailedStatus) -> None:
         """카메라 5대의 연결 상태와 마지막 프레임 시각."""

@@ -255,3 +255,28 @@ def test_이력_화면은_DB가_없어도_오류_문구만_보인다(env):
     assert pump(env.app, 100)
     assert "연결 상태" in history._message.text()
     assert history._table.rowCount() == 0
+
+
+def test_불량_유형_버튼_줄은_NG를_고르는_중에만_보인다(env):
+    """화면을 단순하게 두려고, 평소에는 숨기고 NG 를 누르면 나타난다."""
+    view = env.view
+    env.window.show()
+    env.start("SIMPLE-001")
+    pump(env.app, 100)
+    assert not view._defect_list.isVisible()
+    view._on_ng_clicked()
+    pump(env.app, 100)
+    assert view._defect_list.isVisible()
+    view._escape()
+    pump(env.app, 100)
+    assert not view._defect_list.isVisible()
+
+
+def test_오른쪽_판정_패널_없이_영상_격자가_화면_폭_전체를_쓴다(env):
+    """영상을 크게 보려고 판정 패널을 아래 줄로 옮겼다."""
+    view = env.view
+    env.window.show()
+    pump(env.app, 200)
+    grid_widget = view._tiles[1].parentWidget()
+    assert grid_widget.width() >= view.width() - 2
+    assert view._ok_button.mapTo(view, view._ok_button.rect().topLeft()).y() > view._tiles[5].mapTo(view, view._tiles[5].rect().bottomLeft()).y() - 2

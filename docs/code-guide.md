@@ -203,7 +203,7 @@ vision-inspection/
 - `ports.py`: 화면이 받는 데이터 모양(`CameraView`, `StatusInfo`). 화면이 camera, storage를 import 하지 않게 하는 경계.
 - `widgets.py`: `VideoTile`(영상 칸), `ProductEdit`(Space를 단축키로 넘기는 입력칸), `ShortcutButton`(이름 + 키 표시 버튼), `CameraDots`(카메라 5개 점).
 - `bridge.py`: core의 알림(다른 스레드)을 Qt 신호(메인 스레드)로 바꾸고, 오래 걸리는 촬영을 백그라운드로 돌린다.
-- `inspection_view.py`: 검사 화면. 보여주고 입력만 받는다. 촬영 시작/확정/수정/취소는 모두 `InspectionService`를 부른다. 조작: Space 촬영, Enter 확정, N NG, 1~5 불량 유형, Esc, Ctrl+Z 직전 수정, R 다시 촬영, Alt+1~5 확대.
+- `inspection_view.py`: 검사 화면. 영상 격자를 화면 폭 전체로 크게 두고, 판정은 아래 한 줄(상태 글자, OK/NG 큰 버튼, 작은 보조 버튼)로 모았다. 불량 유형 버튼 줄은 NG 를 누를 때만 나타난다. 보여주고 입력만 받는다. 촬영 시작/확정/수정/취소는 모두 `InspectionService`를 부른다. 조작: Space 촬영, Enter 확정, N NG, 1~5 불량 유형, Esc, Ctrl+Z 직전 수정, R 다시 촬영, Alt+1~5 확대.
 - `main_window.py`: 창과 하단 상태 표시줄(카메라, DB, 대기 건수, 디스크, USB). 1초마다 갱신하고, 이상일 때만 색이 붙는다. 창을 닫으면 스레드를 정리한다.
 - `domain/defects.py`: 불량 유형 기본 목록(DB 시드와 동일). 3-6에서 DB에서 읽도록 바꿀 예정.
 - **테스트**: `tests/test_ui_inspection.py` (화면 없이 offscreen 모드, 샘플 영상으로 촬영부터 확정까지)
@@ -212,7 +212,7 @@ vision-inspection/
 - `history_view.py` (화면 B): 기간, 제품 ID, 결과(전체/OK/NG/미확정)로 조회하고, 행을 고르면 저장된 5면 이미지(더블클릭 확대)와 현재 판정을 보여준다. 판정 수정(OK/NG, 불량 유형, 메모)을 저장한다. DB 일은 `HistoryPort`로만 한다.
   - 수정은 **검사 중이거나 DB로 못 보낸 기록(대기열)이 있으면 막는다.** 대기열의 옛 기록이 나중에 도착해 방금 고친 판정을 덮어쓰는 일을 피하기 위해서다.
   - 조회는 버튼을 누른 즉시 실행한다(별도 스레드 없음). DB가 끊겨 있으면 최대 5초 뒤 오류 문구가 나온다.
-- `status_view.py` (화면 C): 카메라 5대(연결 상태, 마지막 화면 시각), DB(연결, 대기열, 보관 건수, 마지막 성공/오류), 저장소(경로, 디스크 여유), USB, 최근 경고/오류 로그. 읽기 전용. 이 탭이 열려 있을 때만 1초마다 갱신한다.
+- `status_view.py` (화면 C): 맨 위에 '모두 정상' 또는 '확인 필요: ...' 한 줄 요약(카메라, DB, 전송 대기와 불가, 디스크, AI 모델 기준). 그 아래에 카메라 5대(연결 상태, 마지막 화면 시각), DB(연결, 대기열, 보관 건수, 마지막 성공/오류), 저장소(경로, 디스크 여유), USB, 최근 경고/오류 로그. 읽기 전용. 이 탭이 열려 있을 때만 1초마다 갱신한다.
 - `main_window.py`: 맨 위 탭 줄(검사 F1, 이력 F2, 상태 F3)과 화면 전환. 이력과 상태는 열 때마다 최신 정보로 갱신한다.
 - `ports.py`: `HistoryPort`(화면이 DB에 요청하는 일), `DetailedStatus`, `CameraDetail` 추가.
 

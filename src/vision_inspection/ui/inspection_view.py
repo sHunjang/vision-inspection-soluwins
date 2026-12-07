@@ -18,6 +18,7 @@ from PySide6.QtWidgets import (
     QGridLayout,
     QHBoxLayout,
     QLabel,
+    QListView,
     QListWidget,
     QListWidgetItem,
     QVBoxLayout,
@@ -41,7 +42,10 @@ logger = logging.getLogger(__name__)
 LIVE_INTERVAL_MS = 100  # 실시간 영상 갱신 주기 (초당 10회)
 FLASH_MS = 1200  # 확정한 판정을 크게 보여주는 시간
 MESSAGE_MS = 6000  # 안내 문구를 자동으로 지우는 시간 (오류는 지우지 않는다)
-PANEL_WIDTH = 360
+DEFECT_ROW_HEIGHT = 64  # 불량 유형 버튼 줄의 높이
+BIG_BUTTON_WIDTH = 200  # OK/NG 버튼 (터치로도 누르기 쉬운 크기)
+BIG_BUTTON_HEIGHT = 60
+SMALL_BUTTON_WIDTH = 170
 
 _MESSAGE_LEVELS = {"info": "muted", "warning": "warn", "error": "error"}
 
@@ -95,7 +99,7 @@ class InspectionView(QWidget):
     # ------------------------------------------------------------------ 만들기
 
     def _build_ui(self) -> None:
-        """상단 바, 안내 줄, 영상 격자, 판정 패널을 배치한다."""
+        """위에서 아래로: 상단 바, 안내 줄, 영상 격자(가장 크게), 불량 유형 줄(NG 일 때만), 판정 줄."""
         root = QVBoxLayout(self)
         root.setContentsMargins(0, 0, 0, 0)
         root.setSpacing(0)
@@ -107,12 +111,9 @@ class InspectionView(QWidget):
         self._message.hide()
         root.addWidget(self._message)
 
-        body = QHBoxLayout()
-        body.setContentsMargins(16, 16, 16, 16)
-        body.setSpacing(16)
-        body.addWidget(self._build_grid(), 1)
-        body.addWidget(self._build_panel())
-        root.addLayout(body, 1)
+        root.addWidget(self._build_grid(), 1)
+        root.addWidget(self._build_defect_row())
+        root.addWidget(self._build_action_bar())
 
     def _build_top_bar(self) -> QFrame:
         """제품 ID 입력, 확정 건수, 현재 상태를 보여주는 상단 바."""
@@ -127,7 +128,7 @@ class InspectionView(QWidget):
         layout.addWidget(label)
 
         self._product_edit = ProductEdit()
-        self._product_edit.setFixedWidth(300)
+        self._product_edit.setFixedWidth(360)
         self._product_edit.setPlaceholderText("바코드를 스캔하거나 입력")
         self._product_edit.returnPressed.connect(self._submit)
         layout.addWidget(self._product_edit)
@@ -144,10 +145,10 @@ class InspectionView(QWidget):
         return bar
 
     def _build_grid(self) -> QWidget:
-        """영상 칸 5개와 검사 정보 칸으로 이루어진 격자."""
+        """영상 칸 5개와 검사 정보 칸으로 이루어진 격자. 화면에서 가장 큰 부분이다."""
         container = QWidget()
         self._grid = QGridLayout(container)
-        self._grid.setContentsMargins(0, 0, 0, 0)
+        self._grid.setContentsMargins(16, 12, 16, 12)
         self._grid.setSpacing(12)
         self._tiles = {face: VideoTile(face) for face in range(1, NUM_FACES + 1)}
         for tile in self._tiles.values():
@@ -157,14 +158,14 @@ class InspectionView(QWidget):
         return container
 
     def _build_info_panel(self) -> QFrame:
-        """6번째 칸: 현재 검사의 정보."""
+        """6번째 칸: 지금 검사의 제품 ID, 촬영 시각, AI 판정. (저장 위치와 검사 ID 는 숨겨 두고 값만 갱신한다)"""
         frame = QFrame()
         frame.setObjectName("panel")
         form = QGridLayout(frame)
         form.setContentsMargins(16, 14, 16, 14)
         form.setHorizontalSpacing(14)
-        form.setVerticalSpacing(10)
-        heading = QLabel("검사 정보")
+        form.setVerticalSpacing(14)
+        heading = QLabel("현재 검사")
         heading.setProperty("role", "heading")
         form.addWidget(heading, 0, 0, 1, 2)
         self._info_values: dict[str, QLabel] = {}
@@ -173,87 +174,92 @@ class InspectionView(QWidget):
             name.setProperty("role", "muted")
             value = QLabel("-")
             value.setProperty("role", "mono")
+            value.setProperty("emphasis", True)
             value.setTextInteractionFlags(Qt.TextInteractionFlag.TextSelectableByMouse)
             value.setWordWrap(True)
             form.addWidget(name, row, 0, Qt.AlignmentFlag.AlignTop)
             form.addWidget(value, row, 1)
             self._info_values[key] = value
-        form.setRowStretch(len(self._info_values) + 1, 1)
-        form.setColumnStretch(1, 1)
-        return frame
-
-    def _build_panel(self) -> QFrame:
-        """오른쪽 판정 패널: 결과, AI 정보, 불량 유형, 버튼."""
-        panel = QFrame()
-        panel.setObjectName("panel")
-        panel.setFixedWidth(PANEL_WIDTH)
-        layout = QVBoxLayout(panel)
-        layout.setContentsMargins(16, 14, 16, 16)
-        layout.setSpacing(8)
-
-        heading = QLabel("판정")
-        heading.setProperty("role", "heading")
-        layout.addWidget(heading)
-
-        self._result_label = QLabel()
-        self._result_label.setObjectName("result")  # 글자 크기는 스타일시트(theme.py)에서 정한다
-        self._result_label.setAlignment(Qt.AlignmentFlag.AlignCenter)
-        self._result_label.setMinimumHeight(84)
-        layout.addWidget(self._result_label)
-
-        self._hint_label = QLabel()
-        self._hint_label.setProperty("role", "muted")
-        self._hint_label.setAlignment(Qt.AlignmentFlag.AlignCenter)
-        self._hint_label.setWordWrap(True)
-        layout.addWidget(self._hint_label)
-        layout.addSpacing(6)
-
-        ai = QGridLayout()
-        ai.setHorizontalSpacing(14)
-        ai.setVerticalSpacing(4)
+            if key in ("path", "id"):  # 화면을 단순하게: 값은 갱신하되 보이지 않는다 (찾을 때는 이력 화면을 쓴다)
+                name.hide()
+                value.hide()
         self._ai_values: dict[str, QLabel] = {}
-        for row, (key, title) in enumerate((("result", "AI 판정"), ("score", "AI 점수"))):
+        for row, (key, title) in enumerate((("result", "AI 판정"), ("score", "AI 점수")), start=5):
             name = QLabel(title)
             name.setProperty("role", "muted")
             value = QLabel("-")
             value.setProperty("role", "mono")
-            ai.addWidget(name, row, 0)
-            ai.addWidget(value, row, 1)
+            value.setProperty("emphasis", True)
+            form.addWidget(name, row, 0)
+            form.addWidget(value, row, 1)
             self._ai_values[key] = value
         self._ai_values["score"].setToolTip("1.00 이상이면 AI 가 이상으로 봅니다. 면 중 가장 높은 값입니다")
-        ai.setColumnStretch(1, 1)
-        layout.addLayout(ai)
-        layout.addSpacing(6)
+        form.setRowStretch(7, 1)
+        form.setColumnStretch(1, 1)
+        return frame
 
-        heading2 = QLabel("불량 유형")
-        heading2.setProperty("role", "heading")
-        layout.addWidget(heading2)
-
+    def _build_defect_row(self) -> QListWidget:
+        """불량 유형을 가로 버튼 줄로 보여준다. NG 를 고르는 중일 때만 나타난다."""
         self._defect_list = QListWidget()
+        self._defect_list.setObjectName("defects")
         self._defect_list.setFocusPolicy(Qt.FocusPolicy.NoFocus)
+        self._defect_list.setFlow(QListView.Flow.LeftToRight)
+        self._defect_list.setWrapping(True)
+        self._defect_list.setSpacing(6)
+        self._defect_list.setFixedHeight(DEFECT_ROW_HEIGHT)
+        self._defect_list.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
+        self._defect_list.setVerticalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
         for index, (code, name) in enumerate(self._defect_types, start=1):
             item = QListWidgetItem(f"{index}   {name}")
             item.setData(Qt.ItemDataRole.UserRole, code)
             self._defect_list.addItem(item)
         self._defect_list.itemClicked.connect(self._on_defect_clicked)
         self._defect_list.itemDoubleClicked.connect(lambda _item: self._submit())
-        layout.addWidget(self._defect_list, 1)
-        layout.addSpacing(4)
+        self._defect_list.hide()
+        return self._defect_list
+
+    def _build_action_bar(self) -> QFrame:
+        """맨 아래 판정 줄: 왼쪽에 지금 상태와 안내, 가운데 OK/NG 큰 버튼, 오른쪽에 작은 보조 버튼."""
+        bar = QFrame()
+        bar.setObjectName("actionBar")
+        layout = QHBoxLayout(bar)
+        layout.setContentsMargins(16, 10, 16, 10)
+        layout.setSpacing(12)
+
+        status = QVBoxLayout()
+        status.setSpacing(0)
+        self._result_label = QLabel()
+        self._result_label.setObjectName("result")  # 글자 크기는 스타일시트(theme.py)에서 정한다
+        self._result_label.setAlignment(Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter)
+        status.addWidget(self._result_label)
+        self._hint_label = QLabel()
+        self._hint_label.setProperty("role", "muted")
+        self._hint_label.setWordWrap(True)
+        status.addWidget(self._hint_label)
+        layout.addLayout(status, 1)
 
         self._ok_button = ShortcutButton("OK 확정", "Enter")
         self._ok_button.setProperty("primary", True)
         self._ok_button.clicked.connect(self._on_ok_clicked)
         self._ng_button = ShortcutButton("NG 확정", "N")
         self._ng_button.clicked.connect(self._on_ng_clicked)
+        for button in (self._ok_button, self._ng_button):
+            button.setProperty("big", True)
+            button.setMinimumSize(BIG_BUTTON_WIDTH, BIG_BUTTON_HEIGHT)
+            layout.addWidget(button)
+        layout.addSpacing(16)
+
         self._amend_button = ShortcutButton("직전 수정", "Ctrl+Z")
         self._amend_button.clicked.connect(self._start_amend)
         self._recapture_button = ShortcutButton("다시 촬영", "R")
         self._recapture_button.clicked.connect(self._recapture)
         self._cancel_button = ShortcutButton("판정 없이 종료", "Esc")
         self._cancel_button.clicked.connect(self._escape)
-        for button in (self._ok_button, self._ng_button, self._amend_button, self._recapture_button, self._cancel_button):
+        for button in (self._amend_button, self._recapture_button, self._cancel_button):
+            button.setMinimumWidth(SMALL_BUTTON_WIDTH)
+            button.setProperty("secondary", True)
             layout.addWidget(button)
-        return panel
+        return bar
 
     def _build_shortcuts(self) -> None:
         """키보드 단축키. 입력칸에 글자를 칠 때는 글자 키(Space, N, 숫자)가 입력칸으로 가고, Enter 와 Esc 는 동작한다."""
@@ -350,6 +356,7 @@ class InspectionView(QWidget):
         self._ok_button.setEnabled(review)
         self._ng_button.setEnabled(review)
         self._defect_list.setEnabled(review)
+        self._defect_list.setVisible(self._ng_mode and review)
         self._amend_button.setEnabled(idle and not self._starting and self._service.last_confirmed is not None)
         self._recapture_button.setEnabled(state is ServiceState.AWAITING_REVIEW)
         self._cancel_button.setEnabled(review)
