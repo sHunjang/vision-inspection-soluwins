@@ -135,6 +135,24 @@ python scripts\upload_pending.py
 
 이미 올린 기록은 건너뛰므로 여러 번 실행해도 됩니다.
 
+## exe로 묶기 (현장 PC에 설치용)
+
+학습 도구가 들어 있는 `vision-dev` 말고, PyTorch 없는 깨끗한 환경에서 묶어야 크기가 작습니다. (약 320MB)
+
+```powershell
+conda activate vision-runtime
+pip install pyinstaller
+python scripts\build_exe.py
+```
+
+결과는 `dist\vision-inspection\` 폴더입니다. 이 폴더를 현장 PC에 통째로 복사하면 됩니다.
+
+- 실행 파일은 `vision-inspection.exe` 입니다. 설정은 exe와 같은 폴더의 `configs\config.local.yaml` 입니다. (`config.example.yaml`을 복사해서 채웁니다)
+- 설정 안의 `../vision-data`, `../vision-models`, `../vision-logs` 는 exe 폴더 기준이라, exe 폴더와 같은 위치(옆)에 만들어집니다.
+- 모델은 개발 PC의 `vision-models` 폴더를 exe 폴더 옆에 복사하면 됩니다.
+- 시험: `vision-inspection.exe configs\config.sample.local.yaml` 처럼 설정 파일을 뒤에 붙이면 그 설정으로 실행합니다.
+- `dist/`, `build/` 는 Git에 올리지 않습니다.
+
 ## AI 모델 만들기 (개발 PC)
 
 ```powershell
@@ -174,6 +192,7 @@ vision-inspection/
 │  └─ requirements.md         요구사항
 ├─ scripts/                   실행하는 파일들
 │  ├─ run_app.py                검사 화면
+│  ├─ build_exe.py              exe로 묶기
 │  ├─ setup_db.py               DB 테이블 만들기
 │  ├─ upload_pending.py         못 올린 기록 다시 올리기
 │  ├─ capture_one.py            카메라 1대 확인
