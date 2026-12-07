@@ -17,9 +17,11 @@ def train_one(normal_dir: Path, out_dir: Path, max_images: int | None = None) ->
 
     Anomalib 은 한글 경로를 못 읽으므로, 사진을 영문 임시 폴더로 복사해서 학습한다.
     """
+    import onnx
     from anomalib.data import Folder
     from anomalib.engine import Engine
     from anomalib.models import Padim
+    from anomalib.post_processing import PostProcessor
 
     images = sorted(normal_dir.glob("*.jpg"))[:max_images]
     if len(images) < 3:
@@ -37,7 +39,11 @@ def train_one(normal_dir: Path, out_dir: Path, max_images: int | None = None) ->
             name="one", root=tmp, normal_dir="normal",
             train_batch_size=8, eval_batch_size=8, num_workers=0,
         )
-        model = Padim()
+        # 점수를 0~1 로 바꾸는 자동 보정은 끈다. 정상 사진만으로는 보정이 엉터리가 되어
+        # 모든 점수가 1.0 이 되기 때문이다. 원래 점수를 내고, 임계값은 우리가 직접 정한다.
+        model = Padim(post_processor=PostProcessor(
+            enable_normalization=False, enable_thresholding=False,
+            enable_threshold_matching=False))
         engine = Engine(default_root_dir=str(Path(tmp) / "work"), logger=False)
         engine.fit(model=model, datamodule=data)
         exported = engine.export(model=model, export_type="onnx",
@@ -46,6 +52,7 @@ def train_one(normal_dir: Path, out_dir: Path, max_images: int | None = None) ->
         if not onnx_files:
             raise RuntimeError("ONNX 파일이 만들어지지 않았습니다")
         dst = out_dir / "model.onnx"
-        shutil.copy2(onnx_files[0], dst)
+        # 내보내기가 가중치를 model.onnx.data 로 따로 빼 둘 수 있어서, 하나의 파일로 합쳐 저장한다.
+        onnx.save_model(onnx.load(str(onnx_files[0])), str(dst), save_as_external_data=False)
     log.info("모델 저장: %s", dst)
     return dst
