@@ -24,7 +24,8 @@ def win(tmp_path):
         w.write(np.full((48, 64, 3), i * 20, np.uint8))
     w.release()
     cams = CameraSet({f: str(video) for f in FACES})
-    window = MainWindow(cams, tmp_path / "data", ["제품A"], ["납땜 이상"])
+    window = MainWindow(cams, tmp_path / "data", ["제품A"], ["납땜 이상"], preview=False)
+    window.product.setCurrentText("제품A")
     yield app, window
     cams.close()
 

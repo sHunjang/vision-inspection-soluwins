@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import logging
+import threading
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
@@ -21,6 +22,8 @@ class CameraSet:
         """sources: {"front": 0, "back": "rtsp://...", ...}"""
         self.sources = sources
         self.caps: dict[str, object] = {}
+        # 미리보기와 검사 촬영이 같은 카메라를 동시에 읽지 않도록 한 번에 한쪽만 쓰게 한다.
+        self._lock = threading.Lock()
         for face in sources:
             self.reconnect(face)
 
@@ -34,8 +37,11 @@ class CameraSet:
             log.error("%s 면 카메라 연결 실패", face)
             return False
 
-    def capture(self) -> tuple[dict[str, np.ndarray], dict[str, str]]:
-        """모든 면을 동시에 찍는다. (성공한 프레임, 실패한 면과 이유)를 돌려준다."""
+    def capture(self, flush: int = 5) -> tuple[dict[str, np.ndarray], dict[str, str]]:
+        """모든 면을 동시에 찍는다. (성공한 프레임, 실패한 면과 이유)를 돌려준다.
+
+        flush: 버리고 읽을 프레임 수. 검사는 5(확실히 최신), 미리보기는 1(빠르게).
+        """
         frames: dict[str, np.ndarray] = {}
         errors: dict[str, str] = {}
 
@@ -44,12 +50,12 @@ class CameraSet:
                 errors[face] = "연결 안 됨"
                 return
             try:
-                frames[face] = grab_latest(self.caps[face])
+                frames[face] = grab_latest(self.caps[face], flush)
             except CameraError as e:
                 errors[face] = str(e)
                 self.caps.pop(face, None)  # 다음 촬영 때 다시 연결을 시도한다
 
-        with ThreadPoolExecutor(max_workers=max(len(self.sources), 1)) as pool:
+        with self._lock, ThreadPoolExecutor(max_workers=max(len(self.sources), 1)) as pool:
             list(pool.map(one, self.sources))
         return frames, errors
 

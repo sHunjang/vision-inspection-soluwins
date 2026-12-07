@@ -21,3 +21,24 @@ def test_ok_record_drops_defect_types(tmp_path):
 def test_bad_result_rejected(tmp_path):
     with pytest.raises(ValueError):
         write_record(tmp_path, "제품A", "MAYBE", [], {})
+
+
+def test_today_summary_counts(tmp_path):
+    from vision_inspection.records import today_summary
+
+    for name, human, ai in [("20260101_090000", "OK", "OK"), ("20260101_091500", "NG", "OK"),
+                            ("20260101_093000", "OK", None), ("20260102_080000", "OK", "OK")]:
+        write_record(tmp_path / name, "제품A", human, ["납땜 이상"] if human == "NG" else [], {}, ai)
+    s = today_summary(tmp_path, day="20260101")
+    assert (s["total"], s["ok"], s["ng"], s["mismatch"]) == (3, 2, 1, 1)
+    assert s["recent"][0]["time"] == "09:30"  # 가장 최근이 맨 앞
+
+
+def test_today_summary_empty_and_broken(tmp_path):
+    from vision_inspection.records import today_summary
+
+    assert today_summary(tmp_path / "none", day="20260101")["total"] == 0
+    bad = tmp_path / "20260101_090000"
+    bad.mkdir()
+    (bad / "result.json").write_text("{깨진", encoding="utf-8")
+    assert today_summary(tmp_path, day="20260101")["total"] == 0
