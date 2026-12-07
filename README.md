@@ -110,10 +110,10 @@ python scripts\capture_all.py   # 5면 동시 촬영: Enter마다 촬영하고 �
 
 ```powershell
 python scripts\make_sample_media.py                              # 처음 한 번
-python scriptsun_app.py configs\config.sample.local.yaml       # 시험용 설정으로 실행
+python scripts\run_app.py configs\config.sample.local.yaml       # 시험용 설정으로 실행
 ```
 
-- 시험 사진은 `..ision-data\_sample_capture`에 따로 저장되어 진짜 데이터와 섞이지 않습니다.
+- 시험 사진은 `..\vision-data\_sample_capture`에 따로 저장되어 진짜 데이터와 섞이지 않습니다.
 - 영상은 끝에 닿으면 처음으로 돌아가므로 `검사 시작`을 몇 번이든 누를 수 있습니다.
 - 제품 `poc`를 고르면 앞면에 시험용 AI 모델이 적용됩니다. 다른 제품은 "AI 모델 없음"으로 나옵니다.
 
