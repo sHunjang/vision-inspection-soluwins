@@ -16,11 +16,13 @@ def write_record(
     defect_types: list[str],
     errors: dict[str, str],
     ai_result: str | None = None,
+    ai_scores: dict[str, float] | None = None,
 ) -> Path:
     """한 번의 검사 기록을 folder/result.json 에 쓴다.
 
     human_result: 사람이 최종 확인한 결과 ("OK" 또는 "NG").
-    ai_result: AI 판정 (아직 AI가 없으면 None).
+    ai_result: AI 판정 (모델이 없으면 None).
+    ai_scores: 면별 AI 이상 점수.
     """
     if human_result not in ("OK", "NG"):
         raise ValueError("human_result 는 OK 또는 NG 여야 합니다")
@@ -28,6 +30,7 @@ def write_record(
         "time": datetime.now().isoformat(timespec="seconds"),
         "product": product,
         "ai_result": ai_result,
+        "ai_scores": ai_scores or {},
         "human_result": human_result,
         "defect_types": defect_types if human_result == "NG" else [],
         "camera_errors": errors,

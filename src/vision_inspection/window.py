@@ -21,6 +21,7 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
+from vision_inspection.judge import ProductJudge, overall
 from vision_inspection.multi_camera import FACES, CameraSet, save_set
 from vision_inspection.records import read_record, write_record
 
@@ -31,19 +32,23 @@ FACE_NAMES = {"front": "앞", "back": "뒤", "left": "왼쪽", "right": "오른�
 class CaptureWorker(QObject):
     """카메라 촬영과 저장을 화면과 다른 스레드에서 한다. (촬영 중 화면이 멈추지 않게)"""
 
-    done = Signal(dict, dict, str)  # 프레임, 오류, 저장 폴더
+    done = Signal(dict, dict, str, dict)  # 프레임, 오류, 저장 폴더, 면별 AI 결과
 
-    def __init__(self, cams: CameraSet, data_dir: Path) -> None:
+    def __init__(self, cams: CameraSet, data_dir: Path, product: str,
+                 judge: ProductJudge | None) -> None:
         super().__init__()
         self.cams = cams
         self.data_dir = data_dir
+        self.product = product
+        self.judge = judge
 
     def run(self) -> None:
-        """5면을 찍고 저장한 뒤 결과를 화면에 알린다."""
+        """5면을 찍고 저장하고 AI 로 판정한 뒤 결과를 화면에 알린다."""
         frames, errors = self.cams.capture()
         stamp = time.strftime("%Y%m%d_%H%M%S")
         save_set(frames, self.data_dir, stamp)
-        self.done.emit(frames, errors, str(self.data_dir / stamp))
+        ai = self.judge.judge(self.product, frames) if self.judge else {}
+        self.done.emit(frames, errors, str(self.data_dir / stamp), ai)
 
 
 def to_pixmap(frame: np.ndarray, width: int) -> QPixmap:
@@ -58,10 +63,11 @@ class MainWindow(QMainWindow):
     """제품 선택 → 검사 시작 → 5면 표시 → 사람이 OK/NG 확인."""
 
     def __init__(self, cams: CameraSet, data_dir: Path, products: list[str],
-                 defect_types: list[str], db=None) -> None:
+                 defect_types: list[str], db=None, judge: ProductJudge | None = None) -> None:
         super().__init__()
         self.setWindowTitle("단자대 외관 검사")
-        self.cams, self.data_dir, self.db = cams, data_dir, db
+        self.cams, self.data_dir, self.db, self.judge = cams, data_dir, db, judge
+        self.ai: dict = {}
         self.errors: dict[str, str] = {}
         self.folder: Path | None = None
         self._thread: QThread | None = None
@@ -107,8 +113,8 @@ class MainWindow(QMainWindow):
         self.setCentralWidget(central)
 
         self.start_btn.clicked.connect(self.start_inspection)
-        self.ok_btn.clicked.connect(lambda: self.judge("OK"))
-        self.ng_btn.clicked.connect(lambda: self.judge("NG"))
+        self.ok_btn.clicked.connect(lambda: self.judge_result("OK"))
+        self.ng_btn.clicked.connect(lambda: self.judge_result("NG"))
 
     def _set_judge_enabled(self, on: bool) -> None:
         for w in (self.ok_btn, self.ng_btn, *self.defects):
@@ -124,17 +130,21 @@ class MainWindow(QMainWindow):
         self.status.setText("촬영 중...")
         self._t0 = time.perf_counter()
         self._thread = QThread()
-        self._worker = CaptureWorker(self.cams, self.data_dir)
+        self._worker = CaptureWorker(
+            self.cams, self.data_dir, self.product.currentText().strip(), self.judge)
         self._worker.moveToThread(self._thread)
         self._thread.started.connect(self._worker.run)
         self._worker.done.connect(self.on_captured)
         self._worker.done.connect(self._thread.quit)
         self._thread.start()
 
-    def on_captured(self, frames: dict, errors: dict, folder: str) -> None:
-        """촬영이 끝나면 5면을 보여 주고 사람의 판정을 기다린다."""
-        self.errors, self.folder = errors, Path(folder)
+    def on_captured(self, frames: dict, errors: dict, folder: str, ai: dict | None = None) -> None:
+        """촬영이 끝나면 5면과 AI 결과를 보여 주고 사람의 판정을 기다린다."""
+        self.errors, self.folder, self.ai = errors, Path(folder), ai or {}
         for face, view in self.views.items():
+            color = {"OK": "#2e7d32", "NG": "#c62828"}.get(
+                self.ai[face].result if face in self.ai else "", "#222")
+            view.setStyleSheet(f"background:#222;color:#aaa;border:4px solid {color};")
             if face in frames:
                 view.setPixmap(to_pixmap(frames[face], 320))
             else:
@@ -142,11 +152,26 @@ class MainWindow(QMainWindow):
                 view.setText(f"{FACE_NAMES[face]}\n{errors.get(face, '실패')}")
         sec = time.perf_counter() - self._t0
         bad = f" / 실패: {', '.join(FACE_NAMES[f] for f in errors)}" if errors else ""
-        self.status.setText(f"촬영 완료 {sec:.2f}초{bad}. OK 또는 NG를 눌러 확인하세요.")
+        self.status.setText(
+            f"촬영 완료 {sec:.2f}초{bad}. {self.ai_summary()} OK 또는 NG를 눌러 확인하세요.")
         self._set_judge_enabled(True)
         self.start_btn.setEnabled(True)
 
-    def judge(self, result: str) -> None:
+    def ai_summary(self) -> str:
+        """AI 결과를 한 줄로 만든다. 예: AI 판정 NG (앞 OK 117, 위 NG 193)"""
+        total = overall(self.ai)
+        if total is None:
+            return "AI 모델 없음(사람이 판정)."
+        parts = ", ".join(
+            f"{FACE_NAMES[f]} {r.result} {r.score:.0f}" for f, r in self.ai.items())
+        return f"AI 판정 {total} ({parts})."
+
+    def _differs(self, human: str) -> str:
+        """AI 와 사람의 판정이 다르면 알려 준다."""
+        ai = overall(self.ai)
+        return f" (AI는 {ai}, 사람은 {human}: 다르게 기록됨)" if ai and ai != human else ""
+
+    def judge_result(self, result: str) -> None:
         """OK/NG 버튼: 사람의 최종 판정을 기록한다."""
         if self.folder is None:
             return
@@ -154,7 +179,9 @@ class MainWindow(QMainWindow):
         if result == "NG" and not types:
             self.status.setText("NG는 불량 유형을 하나 이상 체크하세요.")
             return
-        write_record(self.folder, self.product.currentText().strip(), result, types, self.errors)
+        write_record(
+            self.folder, self.product.currentText().strip(), result, types, self.errors,
+            overall(self.ai), {f: round(r.score, 2) for f, r in self.ai.items()})
         note = ""
         if self.db is not None and not self.db.save(self.folder, read_record(self.folder)):
             note = " (DB 저장 실패: 파일에는 저장됨, 나중에 다시 올립니다)"
@@ -162,4 +189,4 @@ class MainWindow(QMainWindow):
             c.setChecked(False)
         self._set_judge_enabled(False)
         self.folder = None
-        self.status.setText(f"{result} 기록 완료{note}. 다음 제품을 놓고 [검사 시작]을 누르세요.")
+        self.status.setText(f"{result} 기록 완료{note}{self._differs(result)}. 다음 제품을 놓고 [검사 시작]을 누르세요.")

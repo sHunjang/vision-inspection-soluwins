@@ -35,7 +35,7 @@ def test_capture_then_judge_writes_record(win, tmp_path):
     frames, errors = w.cams.capture()
     w.on_captured(frames, errors, str(tmp_path / "data" / "t1"))
     assert w.ok_btn.isEnabled()
-    w.judge("OK")
+    w.judge_result("OK")
     rec = json.loads((tmp_path / "data" / "t1" / "result.json").read_text(encoding="utf-8"))
     assert rec["product"] == "제품A" and rec["human_result"] == "OK"
 
@@ -44,5 +44,36 @@ def test_ng_without_defect_type_is_refused(win, tmp_path):
     _, w = win
     w._t0 = 0.0
     w.on_captured({}, {}, str(tmp_path / "data" / "t2"))
-    w.judge("NG")
+    w.judge_result("NG")
     assert not (tmp_path / "data" / "t2" / "result.json").exists()
+
+
+def test_ai_result_is_recorded_and_disagreement_noted(win, tmp_path):
+    from vision_inspection.judge import FaceResult
+
+    _, w = win
+    w._t0 = 0.0
+    ai = {"front": FaceResult(120.0, "OK", 0.01), "top": FaceResult(300.0, "NG", 0.01)}
+    w.on_captured({}, {}, str(tmp_path / "data" / "t3"), ai)
+    assert "AI 판정 NG" in w.status.text()
+    w.judge_result("OK")  # 사람이 AI 와 다르게 판정
+    rec = json.loads((tmp_path / "data" / "t3" / "result.json").read_text(encoding="utf-8"))
+    assert rec["ai_result"] == "NG" and rec["human_result"] == "OK"
+    assert rec["ai_scores"] == {"front": 120.0, "top": 300.0}
+    assert "다르게 기록" in w.status.text()
+
+
+def test_worker_runs_judge_after_capture(win, tmp_path):
+    from vision_inspection.judge import FaceResult
+    from vision_inspection.window import CaptureWorker
+
+    class FakeJudge:
+        def judge(self, product, frames):
+            return {f: FaceResult(1.0, "OK", 0.0) for f in frames}
+
+    _, w = win
+    got = []
+    worker = CaptureWorker(w.cams, tmp_path / "data", "제품A", FakeJudge())
+    worker.done.connect(lambda fr, er, folder, ai: got.append(ai))
+    worker.run()
+    assert sorted(got[0]) == sorted(FACES)
