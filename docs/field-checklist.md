@@ -16,7 +16,8 @@
 - [ ] 이미지 폴더를 **C 드라이브가 아닌 D 또는 E 드라이브**에 둘 위치를 정했다 (여유 용량 확인)
 - [ ] PostgreSQL 클라이언트(`pg_dump`)가 설치되어 있다 (USB 백업의 DB 덤프용. 없으면 DB 백업만 건너뛴다)
 - [ ] `configs\config.example.yaml` 을 `configs\config.local.yaml` 로 복사하고 실제 값을 채웠다
-  - `camera`: IP 카메라면 `mode: rtsp` + 주소, 계정, 경로 / USB 카메라면 `mode: usb` + `usb_devices`
+  - `camera`: IP 카메라면 `mode: rtsp` + 주소, 계정, 경로 / USB 카메라면 `mode: usb` + `usb_devices` / 섞어 쓰면 `mode: mixed` + `faces`(면마다 `type: rtsp` 또는 `usb`)
+  - 화면 맨 위에 주황색 **'샘플 영상 사용 중'** 줄이 보이면 실제 카메라가 아니다. 수집을 시작하지 말고 설정을 고친다
   - `database`: 서버 주소, 계정 `vision_app`, 비밀번호, `sslmode` (사내망이면 `prefer` 이상 권장)
   - `storage`: `image_root`, `outbox_dir` (같은 D 또는 E 드라이브)
   - `usb.path`: USB 드라이브 문자 (사용하지 않으면 비워 둔다)
