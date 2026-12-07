@@ -86,3 +86,4 @@
 | 2026-12-04 | 7단계 준비: 배포 zip 만들기(`package_release.py`), 설치/자동 실행 등록/버전 되돌리기(`install.ps1`), 배포 문서 (`feature/package-release`) |
 | 2026-12-07 | 5단계 시작: PyTorch(cu128)와 Anomalib 설치, 학습→ONNX 변환→추론 검증 스크립트(`train_anomaly.py`), 합성 데이터로 흐름 확인 (`feature/anomaly-poc`) |
 | 2026-12-07 | IP 카메라와 USB 카메라를 면마다 섞어 쓰는 `camera.mode: mixed`, 샘플 영상 사용 시 화면 경고 (`feature/camera-mixed`) |
+| 2026-12-07 | 화면 단순화: 검사 화면을 카메라 크게 보기형으로(판정 패널을 아래 한 줄로, 불량 유형은 NG 때만), 상태 화면 한 줄 요약 (`feature/ui-simplify`) |
