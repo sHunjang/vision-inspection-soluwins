@@ -1,0 +1,29 @@
+# 개발 PC용 환경. 현장용 환경 + 학습 도구 + 테스트 도구. (NVIDIA RTX 5060: CUDA 12.8 빌드 PyTorch)
+#
+# 만들기:  conda env create -f environment.dev.yml
+# 켜기:    conda activate vision-dev
+# 참고: 이 PC의 vision-dev 는 이미 만들어져 있다. 이 파일은 같은 환경을 다시 만들 때 쓴다.
+name: vision-dev
+channels:
+  - conda-forge
+dependencies:
+  - python=3.11
+  - pip
+  - pip:
+      - --extra-index-url https://download.pytorch.org/whl/cu128
+      # 현장용과 같은 것
+      - numpy>=2.0
+      - opencv-python>=4.10
+      - PySide6>=6.7
+      - psycopg[binary]>=3.2
+      - onnxruntime>=1.20
+      - PyYAML>=6.0
+      # 학습과 ONNX 변환 (개발 PC 전용)
+      - torch
+      - torchvision
+      - anomalib>=2.0
+      - onnx>=1.17
+      - onnxscript
+      # 테스트와 코드 검사
+      - pytest>=8
+      - ruff>=0.6

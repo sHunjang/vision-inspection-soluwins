@@ -1,0 +1,18 @@
+# 현장 검사 PC용 환경. 촬영, 화면, DB 기록, AI 판정(CPU)만 한다.
+# PyTorch, Anomalib 등 학습 도구는 넣지 않는다. (학습은 개발 PC에서만)
+#
+# 만들기:  conda env create -f environment.runtime.yml
+# 켜기:    conda activate vision-runtime
+name: vision-runtime
+channels:
+  - conda-forge
+dependencies:
+  - python=3.11
+  - pip
+  - pip:
+      - numpy>=2.0
+      - opencv-python-headless>=4.10   # PySide6 와 Qt 충돌이 없도록 headless 판을 쓴다
+      - PySide6>=6.7                   # 검사 화면
+      - psycopg[binary]>=3.2           # 사내 PostgreSQL 기록
+      - onnxruntime>=1.20              # AI 판정 (CPU)
+      - PyYAML>=6.0                    # 설정 파일
