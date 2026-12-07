@@ -17,12 +17,14 @@ from PySide6.QtWidgets import (
     QLabel,
     QMainWindow,
     QPushButton,
+    QTabWidget,
     QVBoxLayout,
     QWidget,
 )
 
 from vision_inspection.camera import save_frame
 from vision_inspection.heatmap import make_overlay
+from vision_inspection.history_tab import HistoryTab
 from vision_inspection.judge import FaceResult, ProductJudge, overall
 from vision_inspection.multi_camera import FACES, CameraSet, save_set
 from vision_inspection.records import month_summary, read_record, today_summary, write_record
@@ -201,10 +203,20 @@ class MainWindow(QMainWindow):
         root.setSpacing(14)
         root.addWidget(sidebar)
         root.addLayout(right, 1)
-        central = QWidget()
-        central.setObjectName("root")
-        central.setLayout(root)
-        self.setCentralWidget(central)
+        inspection_page = QWidget()
+        inspection_page.setObjectName("root")
+        inspection_page.setLayout(root)
+        self.history_tab = HistoryTab(data_dir)
+        self.tabs = QTabWidget()
+        self.tabs.addTab(inspection_page, "검사")
+        self.tabs.addTab(self.history_tab, "이력 조회")
+        self.tabs.currentChanged.connect(self._on_tab_changed)
+        wrapper = QWidget()
+        wrapper.setObjectName("root")
+        wl = QVBoxLayout(wrapper)
+        wl.setContentsMargins(0, 8, 0, 0)
+        wl.addWidget(self.tabs)
+        self.setCentralWidget(wrapper)
 
         self.start_btn.clicked.connect(self.start_inspection)
         self.heat_toggle.toggled.connect(lambda _: self._show_result_frames())
@@ -218,6 +230,14 @@ class MainWindow(QMainWindow):
         self.refresh_stats()
         if preview:
             self.start_preview()
+
+    def _on_tab_changed(self, index: int) -> None:
+        """이력 탭을 열 때마다 최신 기록으로 새로 조회한다."""
+        if index == 1:
+            self._pause_preview(True)  # 이력을 보는 동안은 카메라 미리보기를 쉰다
+            self.history_tab.refresh()
+        elif self.folder is None and self._thread is None:
+            self._pause_preview(False)
 
     # ---------- 미리보기
     def start_preview(self) -> None:
