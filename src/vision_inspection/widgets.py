@@ -1,68 +1,88 @@
-"""검사 화면의 부품들(면 카드, 결과 배너, 오늘 현황)과 스타일. 카메라/DB 로직은 여기에 없다."""
+"""검사 화면의 부품들과 어두운 대시보드 스타일. 카메라/DB 로직은 여기에 없다."""
 from __future__ import annotations
 
 import cv2
 import numpy as np
-from PySide6.QtCore import Qt
-from PySide6.QtGui import QImage, QPixmap
+from PySide6.QtCore import QRectF, Qt
+from PySide6.QtGui import QColor, QFont, QImage, QPainter, QPen, QPixmap
 from PySide6.QtWidgets import (
     QFrame,
-    QGridLayout,
+    QHBoxLayout,
     QLabel,
     QListWidget,
     QSizePolicy,
     QVBoxLayout,
+    QWidget,
 )
 
 FACE_NAMES = {"front": "앞", "back": "뒤", "left": "왼쪽", "right": "오른쪽", "top": "위"}
 
+GREEN, RED, BLUE, AMBER = "#22c55e", "#ef4444", "#3b82f6", "#f59e0b"
+
 STYLE = """
-* { font-family: "Malgun Gothic", "Segoe UI"; font-size: 10.5pt; color: #1f2933; }
-QMainWindow, QWidget#root { background: #eef1f5; }
-QFrame#topbar { background: #ffffff; border: 1px solid #d9dee5; border-radius: 10px; }
-QLabel#caption { color: #52606d; font-weight: 600; }
-QComboBox { border: 1px solid #c3cad3; border-radius: 6px; padding: 6px 10px; background: #fff;
+* { font-family: "Malgun Gothic", "Segoe UI"; font-size: 10.5pt; color: #e6e9ef; }
+QMainWindow, QWidget#root { background: #0f1115; }
+QToolTip { background: #1a1d23; color: #e6e9ef; border: 1px solid #2b3340; }
+
+QFrame#sidebar { background: #14171c; border: 1px solid #232831; border-radius: 14px; }
+QLabel#appTitle { font-size: 14pt; font-weight: 800; }
+QLabel#appSub { color: #7b8794; font-size: 9pt; }
+QLabel#caption { color: #9aa5b1; font-weight: 600; }
+QLabel#muted { color: #7b8794; }
+
+Card { background: #1a1d23; border: 1px solid #262c36; border-radius: 12px; }
+QLabel#cardTitle { font-weight: 700; font-size: 11pt; }
+
+QComboBox { border: 1px solid #2f3744; border-radius: 8px; padding: 7px 10px; background: #0f1115;
             min-height: 24px; font-size: 12pt; }
-QComboBox:focus { border-color: #2563eb; }
-QPushButton { border: 1px solid #c3cad3; border-radius: 8px; padding: 8px 16px; background: #fff; }
-QPushButton:disabled { color: #a0aab5; background: #f1f3f6; }
+QComboBox:focus { border-color: #3b82f6; }
+QComboBox QAbstractItemView { background: #1a1d23; color: #e6e9ef; border: 1px solid #2f3744;
+                              selection-background-color: #2b3340; }
+QComboBox::drop-down { border: none; width: 26px; }
+
+QPushButton { border: 1px solid #2f3744; border-radius: 9px; padding: 8px 16px; background: #1a1d23; }
+QPushButton:disabled { color: #5b6573; background: #15181d; }
 QPushButton#start { background: #2563eb; color: #fff; border: none; font-size: 13pt;
-                    font-weight: 700; padding: 10px 28px; }
+                    font-weight: 700; padding: 12px 20px; }
 QPushButton#start:hover { background: #1d4ed8; }
-QPushButton#start:disabled { background: #9db8ef; color: #fff; }
+QPushButton#start:disabled { background: #1e2f57; color: #6b7fa8; }
 QPushButton#ok { background: #16a34a; color: #fff; border: none; font-size: 15pt;
-                 font-weight: 700; padding: 12px 36px; }
+                 font-weight: 800; padding: 12px 40px; }
 QPushButton#ng { background: #dc2626; color: #fff; border: none; font-size: 15pt;
-                 font-weight: 700; padding: 12px 36px; }
-QPushButton#ok:disabled, QPushButton#ng:disabled { background: #d5dae1; color: #fff; }
+                 font-weight: 800; padding: 12px 40px; }
+QPushButton#ok:disabled, QPushButton#ng:disabled { background: #232831; color: #5b6573; }
+
 QCheckBox { spacing: 6px; padding: 4px 6px; }
-QCheckBox:disabled { color: #a0aab5; }
+QCheckBox:disabled { color: #5b6573; }
+QCheckBox::indicator { width: 16px; height: 16px; border: 1px solid #4b5563;
+                       border-radius: 4px; background: #0f1115; }
+QCheckBox::indicator:checked { background: #3b82f6; border-color: #3b82f6; }
 
-FaceCard { background: #ffffff; border: 2px solid #d9dee5; border-radius: 10px; }
+FaceCard { background: #1a1d23; border: 2px solid #262c36; border-radius: 12px; }
 FaceCard[state="ok"] { border-color: #16a34a; }
-FaceCard[state="ng"] { border-color: #dc2626; }
+FaceCard[state="ng"] { border-color: #ef4444; }
 QLabel#faceTitle { font-weight: 700; font-size: 11.5pt; }
-QLabel#faceImage { background: #1b1f24; border-radius: 6px; color: #9aa5b1; }
-QLabel#faceFoot { color: #52606d; }
-QLabel#faceFoot[state="ok"] { color: #15803d; font-weight: 700; }
-QLabel#faceFoot[state="ng"] { color: #b91c1c; font-weight: 700; }
+QLabel#faceImage { background: #0b0d10; border-radius: 8px; color: #6b7480; }
+QLabel#faceFoot { color: #9aa5b1; }
+QLabel#faceFoot[state="ok"] { color: #4ade80; font-weight: 700; }
+QLabel#faceFoot[state="ng"] { color: #f87171; font-weight: 700; }
 
-QLabel#banner { border-radius: 10px; padding: 10px 18px; font-size: 20pt; font-weight: 800;
-                background: #ffffff; border: 1px solid #d9dee5; color: #52606d; }
-QLabel#banner[state="busy"] { background: #fff7e0; color: #92600a; border-color: #f2d58b; }
-QLabel#banner[state="ok"] { background: #dcfce7; color: #166534; border-color: #86efac; }
-QLabel#banner[state="ng"] { background: #fee2e2; color: #991b1b; border-color: #fca5a5; }
-QLabel#banner[state="none"] { background: #e8eefc; color: #1e3a8a; border-color: #b6c8f5; }
+QLabel#banner { border-radius: 12px; padding: 10px 22px; font-size: 20pt; font-weight: 800;
+                background: #1a1d23; border: 2px solid #262c36; color: #9aa5b1; }
+QLabel#banner[state="busy"] { background: #2b2210; color: #fbbf24; border-color: #7a5a12; }
+QLabel#banner[state="ok"] { background: #0f2a1a; color: #4ade80; border-color: #16a34a; }
+QLabel#banner[state="ng"] { background: #2d1214; color: #f87171; border-color: #b91c1c; }
+QLabel#banner[state="none"] { background: #101a33; color: #93c5fd; border-color: #2c4a8a; }
 
-StatsCard { background: #ffffff; border: 2px solid #d9dee5; border-radius: 10px; }
-QLabel#statNum { font-size: 20pt; font-weight: 800; }
-QLabel#statName { color: #52606d; }
 QListWidget { border: none; background: transparent; }
-QLabel#status { color: #52606d; }
+QListWidget::item { padding: 5px 2px; border-bottom: 1px solid #232831; }
+QLabel#status { color: #9aa5b1; }
+QLabel#bigVal[state="ok"] { color: #4ade80; }
+QLabel#bigVal[state="ng"] { color: #f87171; }
 """
 
 
-def repolish(widget: QLabel | QFrame) -> None:
+def repolish(widget: QWidget) -> None:
     """속성(state) 값이 바뀐 뒤 스타일을 다시 적용한다."""
     widget.style().unpolish(widget)
     widget.style().polish(widget)
@@ -74,6 +94,10 @@ def to_pixmap(frame: np.ndarray) -> QPixmap:
     h, w, _ = rgb.shape
     img = QImage(rgb.data, w, h, 3 * w, QImage.Format.Format_RGB888).copy()
     return QPixmap.fromImage(img)
+
+
+class Card(QFrame):
+    """둥근 모서리의 어두운 카드. 스타일 선택자로 쓰려고 따로 만든 이름이다."""
 
 
 class FaceCard(QFrame):
@@ -89,7 +113,7 @@ class FaceCard(QFrame):
         self.image = QLabel("카메라 대기 중")
         self.image.setObjectName("faceImage")
         self.image.setAlignment(Qt.AlignmentFlag.AlignCenter)
-        self.image.setMinimumSize(240, 150)
+        self.image.setMinimumSize(200, 130)
         self.image.setSizePolicy(QSizePolicy.Policy.Ignored, QSizePolicy.Policy.Ignored)
         self.foot = QLabel(" ")
         self.foot.setObjectName("faceFoot")
@@ -102,7 +126,7 @@ class FaceCard(QFrame):
 
     def set_connected(self, connected: bool, note: str = "") -> None:
         """제목 옆에 카메라 연결 상태(초록/빨강 점)를 보여 준다."""
-        dot = "#16a34a" if connected else "#dc2626"
+        dot = GREEN if connected else RED
         text = "연결됨" if connected else (note or "끊김")
         self.title.setText(
             f'<span style="color:{dot}">●</span> {self.name}'
@@ -146,7 +170,7 @@ class FaceCard(QFrame):
 
 
 class Banner(QLabel):
-    """화면 위쪽의 큰 결과 표시: 대기 / 촬영 중 / AI 판정 OK·NG."""
+    """오른쪽 위의 큰 결과 표시: 대기 / 촬영 중 / AI 판정 OK·NG."""
 
     def __init__(self) -> None:
         super().__init__()
@@ -161,42 +185,174 @@ class Banner(QLabel):
         repolish(self)
 
 
-class StatsCard(QFrame):
-    """오늘 검사 수, OK/NG, AI와 사람이 다른 건수, 최근 기록."""
+class Donut(QWidget):
+    """OK/NG 비율을 보여 주는 도넛 차트. 가운데에 전체 건수를 적는다."""
+
+    def __init__(self, size: int = 104) -> None:
+        super().__init__()
+        self.ok = self.ng = 0
+        self.setFixedSize(size, size)
+
+    def set_counts(self, ok: int, ng: int) -> None:
+        """OK, NG 건수를 넣고 다시 그린다."""
+        self.ok, self.ng = ok, ng
+        self.update()
+
+    def paintEvent(self, event) -> None:
+        """회색 바탕 고리 위에 OK(초록), NG(빨강) 호를 그린다."""
+        p = QPainter(self)
+        p.setRenderHint(QPainter.RenderHint.Antialiasing)
+        width = 13
+        rect = QRectF(width / 2 + 2, width / 2 + 2,
+                      self.width() - width - 4, self.height() - width - 4)
+        pen = QPen(QColor("#2a303b"), width)
+        p.setPen(pen)
+        p.drawEllipse(rect)
+        total = self.ok + self.ng
+        if total:
+            start = 90 * 16  # 12시 방향에서 시계 방향으로
+            ok_span = -round(360 * 16 * self.ok / total)
+            pen.setCapStyle(Qt.PenCapStyle.FlatCap)
+            if self.ok:
+                pen.setColor(QColor(GREEN))
+                p.setPen(pen)
+                p.drawArc(rect, start, ok_span)
+            if self.ng:
+                pen.setColor(QColor(RED))
+                p.setPen(pen)
+                p.drawArc(rect, start + ok_span, -round(360 * 16 * self.ng / total))
+        p.setPen(QColor("#e6e9ef"))
+        font = QFont(self.font())
+        font.setPointSizeF(15)
+        font.setBold(True)
+        p.setFont(font)
+        p.drawText(self.rect(), Qt.AlignmentFlag.AlignCenter, str(total))
+
+
+class DonutCard(Card):
+    """제목 + 도넛 + OK/NG 범례. '오늘 검사', '이번 달 검사'에 쓴다."""
+
+    def __init__(self, title: str) -> None:
+        super().__init__()
+        head = QLabel(title)
+        head.setObjectName("cardTitle")
+        self.donut = Donut()
+        self.ok_label = QLabel("OK 0건")
+        self.ng_label = QLabel("NG 0건")
+        self.diff_label = QLabel("")
+        self.diff_label.setObjectName("muted")
+        legend = QVBoxLayout()
+        legend.addStretch(1)
+        legend.addWidget(self.ok_label)
+        legend.addWidget(self.ng_label)
+        legend.addWidget(self.diff_label)
+        legend.addStretch(1)
+        row = QHBoxLayout()
+        row.addWidget(self.donut)
+        row.addSpacing(8)
+        row.addLayout(legend, 1)
+        lay = QVBoxLayout(self)
+        lay.setContentsMargins(14, 10, 14, 12)
+        lay.addWidget(head)
+        lay.addLayout(row)
+
+    def update_stats(self, summary: dict) -> None:
+        """records 의 집계 결과를 반영한다."""
+        ok, ng, total = summary["ok"], summary["ng"], summary["total"]
+        pct = (lambda n: f" ({round(100 * n / total)}%)") if total else (lambda n: "")
+        self.donut.set_counts(ok, ng)
+        self.ok_label.setText(f'<span style="color:{GREEN}">●</span> OK {ok}건{pct(ok)}')
+        self.ng_label.setText(f'<span style="color:{RED}">●</span> NG {ng}건{pct(ng)}')
+        mismatch = summary["mismatch"]
+        self.diff_label.setText(f"AI와 다름 {mismatch}건" if mismatch else "")
+
+
+class DeviceCard(Card):
+    """카메라 5대의 연결 상태 목록."""
+
+    def __init__(self, faces: tuple[str, ...]) -> None:
+        super().__init__()
+        head = QLabel("카메라 상태")
+        head.setObjectName("cardTitle")
+        lay = QVBoxLayout(self)
+        lay.setContentsMargins(14, 10, 14, 12)
+        lay.setSpacing(4)
+        lay.addWidget(head)
+        self.rows: dict[str, QLabel] = {}
+        for face in faces:
+            label = QLabel()
+            lay.addWidget(label)
+            self.rows[face] = label
+            self.set_state(face, None)
+
+    def set_state(self, face: str, connected: bool | None) -> None:
+        """connected: True 연결됨, False 끊김, None 확인 전."""
+        color, text = {True: (GREEN, "연결됨"), False: (RED, "끊김"),
+                       None: ("#5b6573", "확인 중")}[connected]
+        self.rows[face].setText(
+            f'<span style="color:{color}">●</span> {FACE_NAMES[face]} 카메라'
+            f' <span style="color:#7b8794">  {text}</span>')
+
+
+class LastCard(Card):
+    """마지막 검사 결과(제품, 결과, 시각)."""
 
     def __init__(self) -> None:
         super().__init__()
-        title = QLabel("오늘 현황")
-        title.setObjectName("faceTitle")
-        grid = QGridLayout()
-        self.nums: dict[str, QLabel] = {}
-        for i, (key, name, color) in enumerate([
-            ("total", "검사", "#1f2933"), ("ok", "OK", "#16a34a"),
-            ("ng", "NG", "#dc2626"), ("mismatch", "AI와 다름", "#d97706"),
-        ]):
-            num = QLabel("0")
-            num.setObjectName("statNum")
-            num.setStyleSheet(f"color:{color};")
-            num.setAlignment(Qt.AlignmentFlag.AlignCenter)
-            label = QLabel(name)
-            label.setObjectName("statName")
-            label.setAlignment(Qt.AlignmentFlag.AlignCenter)
-            grid.addWidget(num, 0, i)
-            grid.addWidget(label, 1, i)
-            self.nums[key] = num
-        self.recent = QListWidget()
-        self.recent.setFocusPolicy(Qt.FocusPolicy.NoFocus)
+        head = QLabel("마지막 검사")
+        head.setObjectName("cardTitle")
+        self.product = QLabel("-")
+        self.result = QLabel("-")
+        self.result.setObjectName("bigVal")
+        font = self.result.font()
+        font.setPointSizeF(18)
+        font.setBold(True)
+        self.result.setFont(font)
+        self.when = QLabel("")
+        self.when.setObjectName("muted")
         lay = QVBoxLayout(self)
-        lay.setContentsMargins(12, 8, 12, 8)
-        lay.addWidget(title)
-        lay.addLayout(grid)
-        lay.addWidget(self.recent, 1)
+        lay.setContentsMargins(14, 10, 14, 12)
+        lay.setSpacing(2)
+        lay.addWidget(head)
+        lay.addWidget(self.result)
+        lay.addWidget(self.product)
+        lay.addWidget(self.when)
 
-    def update_stats(self, summary: dict) -> None:
-        """records.today_summary 결과를 화면에 반영한다."""
-        for key, label in self.nums.items():
-            label.setText(str(summary[key]))
-        self.recent.clear()
-        for r in summary["recent"]:
+    def update_last(self, recent: list[dict]) -> None:
+        """최근 기록 목록의 맨 앞(가장 최근) 한 건을 보여 준다."""
+        if not recent:
+            self.result.setText("-")
+            self.product.setText("아직 검사 기록이 없습니다")
+            self.when.setText("")
+            self.result.setProperty("state", "none")
+            repolish(self.result)
+            return
+        r = recent[0]
+        self.result.setText(r["human"])
+        self.result.setProperty("state", "ok" if r["human"] == "OK" else "ng")
+        self.product.setText(r["product"] or "-")
+        diff = f"  ·  AI는 {r['ai']}" if r["ai"] and r["ai"] != r["human"] else ""
+        self.when.setText(f"{r['date']} {r['time']}{diff}")
+        repolish(self.result)
+
+
+class RecentCard(Card):
+    """최근 검사 기록 목록."""
+
+    def __init__(self) -> None:
+        super().__init__()
+        head = QLabel("최근 기록")
+        head.setObjectName("cardTitle")
+        self.list = QListWidget()
+        self.list.setFocusPolicy(Qt.FocusPolicy.NoFocus)
+        lay = QVBoxLayout(self)
+        lay.setContentsMargins(14, 10, 14, 10)
+        lay.addWidget(head)
+        lay.addWidget(self.list, 1)
+
+    def update_recent(self, recent: list[dict]) -> None:
+        """최근 기록 목록을 새로 채운다."""
+        self.list.clear()
+        for r in recent:
             diff = f"   (AI {r['ai']})" if r["ai"] and r["ai"] != r["human"] else ""
-            self.recent.addItem(f"{r['time']}   {r['product']}   {r['human']}{diff}")
+            self.list.addItem(f"{r['time']}   {r['product']}   {r['human']}{diff}")

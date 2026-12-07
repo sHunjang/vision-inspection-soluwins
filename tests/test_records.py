@@ -42,3 +42,12 @@ def test_today_summary_empty_and_broken(tmp_path):
     bad.mkdir()
     (bad / "result.json").write_text("{깨진", encoding="utf-8")
     assert today_summary(tmp_path, day="20260101")["total"] == 0
+
+
+def test_month_summary(tmp_path):
+    from vision_inspection.records import month_summary
+
+    for name, human in [("20260101_090000", "OK"), ("20260115_091500", "NG"), ("20260201_080000", "OK")]:
+        write_record(tmp_path / name, "제품A", human, ["납땜 이상"] if human == "NG" else [], {}, None)
+    s = month_summary(tmp_path, month="202601")
+    assert (s["total"], s["ok"], s["ng"]) == (2, 1, 1)

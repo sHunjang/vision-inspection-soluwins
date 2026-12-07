@@ -23,8 +23,17 @@ from PySide6.QtWidgets import (
 
 from vision_inspection.judge import ProductJudge, overall
 from vision_inspection.multi_camera import FACES, CameraSet, save_set
-from vision_inspection.records import read_record, today_summary, write_record
-from vision_inspection.widgets import FACE_NAMES, STYLE, Banner, FaceCard, StatsCard
+from vision_inspection.records import month_summary, read_record, today_summary, write_record
+from vision_inspection.widgets import (
+    FACE_NAMES,
+    STYLE,
+    Banner,
+    DeviceCard,
+    DonutCard,
+    FaceCard,
+    LastCard,
+    RecentCard,
+)
 
 log = logging.getLogger(__name__)
 PREVIEW_INTERVAL = 0.2  # 미리보기 갱신 간격(초)
@@ -85,7 +94,7 @@ class MainWindow(QMainWindow):
                  preview: bool = True) -> None:
         super().__init__()
         self.setWindowTitle("단자대 외관 검사")
-        self.resize(1280, 800)
+        self.resize(1480, 860)
         self.setStyleSheet(STYLE)
         self.cams, self.data_dir, self.db, self.judge = cams, data_dir, db, judge
         self.ai: dict = {}
@@ -96,40 +105,57 @@ class MainWindow(QMainWindow):
         self._preview_thread: QThread | None = None
         self._preview: PreviewWorker | None = None
 
-        # --- 위쪽: 제품 선택과 검사 시작
+        # --- 왼쪽 사이드바: 제품 선택, 검사 시작, 현황, 카메라 상태
         self.product = QComboBox()
         self.product.setEditable(True)  # 목록에서 고르거나, 데이터 수집 때는 직접 입력
         self.product.addItems(products)
         self.product.setCurrentIndex(-1)
-        self.product.lineEdit().setPlaceholderText("제품을 고르거나 직접 입력하세요")
+        self.product.lineEdit().setPlaceholderText("제품을 고르거나 직접 입력")
         self.start_btn = QPushButton("검사 시작  (F5)")
         self.start_btn.setObjectName("start")
+        title = QLabel("단자대 외관 검사")
+        title.setObjectName("appTitle")
+        sub = QLabel("AI 기반 외관 검사 시스템")
+        sub.setObjectName("appSub")
         caption = QLabel("제품")
         caption.setObjectName("caption")
-        topbar = QFrame()
-        topbar.setObjectName("topbar")
-        top = QHBoxLayout(topbar)
-        top.setContentsMargins(14, 10, 14, 10)
-        top.addWidget(caption)
-        top.addWidget(self.product, 1)
-        top.addWidget(self.start_btn)
+        self.last = LastCard()
+        self.today = DonutCard("오늘 검사")
+        self.month = DonutCard("이번 달 검사")
+        self.devices = DeviceCard(FACES)
+        sidebar = QFrame()
+        sidebar.setObjectName("sidebar")
+        sidebar.setFixedWidth(310)
+        side = QVBoxLayout(sidebar)
+        side.setContentsMargins(14, 16, 14, 14)
+        side.setSpacing(10)
+        side.addWidget(title)
+        side.addWidget(sub)
+        side.addSpacing(6)
+        side.addWidget(caption)
+        side.addWidget(self.product)
+        side.addWidget(self.start_btn)
+        side.addSpacing(4)
+        side.addWidget(self.last)
+        side.addWidget(self.today)
+        side.addWidget(self.month)
+        side.addWidget(self.devices)
+        side.addStretch(1)
 
+        # --- 오른쪽: 결과 배너, 5면 카드 + 최근 기록 (3칸 x 2줄), 아래 OK/NG
         self.banner = Banner()
-
-        # --- 가운데: 5면 카드 + 오늘 현황 (3칸 x 2줄)
         self.cards = {face: FaceCard(face) for face in FACES}
-        self.stats = StatsCard()
+        self.recent = RecentCard()
         grid = QGridLayout()
         grid.setSpacing(10)
         for i, face in enumerate(FACES):
             grid.addWidget(self.cards[face], i // 3, i % 3)
-        grid.addWidget(self.stats, 1, 2)
+        grid.addWidget(self.recent, 1, 2)
         for c in range(3):
             grid.setColumnStretch(c, 1)
         for r in range(2):
             grid.setRowStretch(r, 1)
 
-        # --- 아래: 안내 문구, 불량 유형, OK/NG
         self.status = QLabel("제품을 고르고 [검사 시작]을 누르세요.")
         self.status.setObjectName("status")
         self.defects = [QCheckBox(d) for d in defect_types]
@@ -151,14 +177,18 @@ class MainWindow(QMainWindow):
         bottom.addWidget(self.ng_btn)
         self._set_judge_enabled(False)
 
-        root = QVBoxLayout()
-        root.setContentsMargins(14, 12, 14, 12)
-        root.setSpacing(10)
-        root.addWidget(topbar)
-        root.addWidget(self.banner)
-        root.addLayout(grid, 1)
-        root.addWidget(self.status)
-        root.addLayout(bottom)
+        right = QVBoxLayout()
+        right.setSpacing(10)
+        right.addWidget(self.banner)
+        right.addLayout(grid, 1)
+        right.addWidget(self.status)
+        right.addLayout(bottom)
+
+        root = QHBoxLayout()
+        root.setContentsMargins(14, 14, 14, 14)
+        root.setSpacing(14)
+        root.addWidget(sidebar)
+        root.addLayout(right, 1)
         central = QWidget()
         central.setObjectName("root")
         central.setLayout(root)
@@ -194,9 +224,11 @@ class MainWindow(QMainWindow):
             if face in frames:
                 card.set_frame(frames[face])
                 card.set_connected(True)
+                self.devices.set_state(face, True)
             else:
                 card.set_message(errors.get(face, "카메라 없음"))
                 card.set_connected(False, errors.get(face, ""))
+                self.devices.set_state(face, False)
 
     def closeEvent(self, event) -> None:
         """창을 닫을 때 미리보기 스레드를 정리한다."""
@@ -217,7 +249,11 @@ class MainWindow(QMainWindow):
 
     def refresh_stats(self) -> None:
         """오늘 현황 카드를 새로 고친다."""
-        self.stats.update_stats(today_summary(self.data_dir))
+        today = today_summary(self.data_dir)
+        self.today.update_stats(today)
+        self.month.update_stats(month_summary(self.data_dir))
+        self.last.update_last(today["recent"])
+        self.recent.update_recent(today["recent"])
 
     def start_inspection(self) -> None:
         """검사 시작: 다른 스레드에서 촬영을 시작한다."""
@@ -255,9 +291,11 @@ class MainWindow(QMainWindow):
             if face in frames:
                 card.set_frame(frames[face])
                 card.set_connected(True)
+                self.devices.set_state(face, True)
             else:
                 card.set_message(errors.get(face, "촬영 실패"))
                 card.set_connected(False, errors.get(face, ""))
+                self.devices.set_state(face, False)
             if face in self.ai:
                 card.set_result(self.ai[face].result, self.ai[face].score)
             elif face in frames:

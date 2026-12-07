@@ -42,15 +42,10 @@ def write_record(
     return path
 
 
-def today_summary(capture_dir: Path, day: str | None = None, recent: int = 8) -> dict:
-    """오늘(또는 day=YYYYMMDD) 검사 현황을 센다.
-
-    돌려주는 값: total, ok, ng, mismatch(AI와 사람이 다른 건수), recent(최근 기록 목록).
-    촬영 폴더 이름이 `YYYYMMDD_HHMMSS` 라는 점을 이용한다.
-    """
-    day = day or datetime.now().strftime("%Y%m%d")
+def _summary(capture_dir: Path, pattern: str, recent: int = 8) -> dict:
+    """pattern 에 맞는 촬영 폴더들의 검사 현황을 센다. (폴더 이름은 `YYYYMMDD_HHMMSS`)"""
     out = {"total": 0, "ok": 0, "ng": 0, "mismatch": 0, "recent": []}
-    for rec_path in sorted(capture_dir.glob(f"{day}_*/result.json"), reverse=True):
+    for rec_path in sorted(capture_dir.glob(f"{pattern}/result.json"), reverse=True):
         try:
             rec = json.loads(rec_path.read_text(encoding="utf-8"))
         except (OSError, ValueError):
@@ -62,11 +57,24 @@ def today_summary(capture_dir: Path, day: str | None = None, recent: int = 8) ->
         if ai and ai != human:
             out["mismatch"] += 1
         if len(out["recent"]) < recent:
+            name = rec_path.parent.name
             out["recent"].append({
-                "time": rec_path.parent.name[9:11] + ":" + rec_path.parent.name[11:13],
+                "time": name[9:11] + ":" + name[11:13], "date": name[4:6] + "/" + name[6:8],
                 "product": rec.get("product", ""), "human": human, "ai": ai,
             })
     return out
+
+
+def today_summary(capture_dir: Path, day: str | None = None, recent: int = 8) -> dict:
+    """오늘(또는 day=YYYYMMDD) 검사 현황: total, ok, ng, mismatch(AI와 사람이 다른 건수), recent."""
+    day = day or datetime.now().strftime("%Y%m%d")
+    return _summary(capture_dir, f"{day}_*", recent)
+
+
+def month_summary(capture_dir: Path, month: str | None = None) -> dict:
+    """이번 달(또는 month=YYYYMM) 검사 현황. 항목은 today_summary 와 같다."""
+    month = month or datetime.now().strftime("%Y%m")
+    return _summary(capture_dir, f"{month}??_*")
 
 
 def read_record(folder: Path) -> dict:
