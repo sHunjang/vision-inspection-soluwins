@@ -1,0 +1,7 @@
+# 복사해서 config.local.yaml 로 만든 뒤 값을 채운다. (local 파일은 Git에 올리지 않는다)
+camera:
+  # USB 카메라는 숫자(0, 1, ...), IP 카메라는 rtsp 주소
+  source: 0
+  # source: "rtsp://계정:비밀번호@카메라IP:554/경로"
+paths:
+  data: "../vision-data"   # 촬영 이미지를 저장할 곳 (저장소 밖)
