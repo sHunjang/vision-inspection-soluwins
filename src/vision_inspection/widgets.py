@@ -77,6 +77,26 @@ QLabel#banner[state="none"] { background: #101a33; color: #93c5fd; border-color:
 QListWidget { border: none; background: transparent; }
 QListWidget::item { padding: 5px 2px; border-bottom: 1px solid #232831; }
 QLabel#status { color: #9aa5b1; }
+
+QTabWidget::pane { border: none; }
+QTabBar::tab { background: #14171c; color: #9aa5b1; padding: 10px 28px; margin-right: 4px;
+               border: 1px solid #232831; border-bottom: none;
+               border-top-left-radius: 10px; border-top-right-radius: 10px; font-weight: 700; }
+QTabBar::tab:selected { background: #1a1d23; color: #e6e9ef; border-color: #2f3744; }
+QLineEdit, QDateEdit { border: 1px solid #2f3744; border-radius: 8px; padding: 7px 10px;
+                       background: #0f1115; min-height: 22px; }
+QLineEdit:focus, QDateEdit:focus { border-color: #3b82f6; }
+QDateEdit::drop-down { border: none; width: 22px; }
+QCalendarWidget QWidget { background: #1a1d23; color: #e6e9ef; }
+QTableWidget { background: #14171c; alternate-background-color: #181b21; border: 1px solid #232831;
+               border-radius: 10px; gridline-color: #232831; selection-background-color: #25406e; }
+QTableWidget::item { padding: 6px 8px; }
+QTableWidget::item:selected { background: #25406e; color: #ffffff; }
+QHeaderView::section { background: #1a1d23; color: #9aa5b1; border: none;
+                       border-bottom: 1px solid #2f3744; padding: 8px; font-weight: 700; }
+QScrollBar:vertical { background: #14171c; width: 10px; }
+QScrollBar::handle:vertical { background: #2f3744; border-radius: 5px; min-height: 24px; }
+QScrollBar::add-line, QScrollBar::sub-line { height: 0; }
 QLabel#bigVal[state="ok"] { color: #4ade80; }
 QLabel#bigVal[state="ng"] { color: #f87171; }
 """

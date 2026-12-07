@@ -1,0 +1,84 @@
+"""이력 조회 로직 시험."""
+from datetime import date
+
+from vision_inspection.history import face_images, load_history
+from vision_inspection.records import write_record
+
+
+def make(tmp_path):
+    cap = tmp_path / "cap"
+    for name, prod, human, ai in [
+        ("20260101_090000", "제품A", "OK", "OK"),
+        ("20260102_100000", "제품B", "NG", "NG"),
+        ("20260103_110000", "제품A", "OK", "NG"),   # AI 와 다름
+        ("20260110_120000", "제품A", "OK", None),
+    ]:
+        write_record(cap / name, prod, human, ["납땜 이상"] if human == "NG" else [], {}, ai)
+    return cap
+
+
+def test_date_range_and_order(tmp_path):
+    rows = load_history(make(tmp_path), date(2026, 1, 1), date(2026, 1, 3))
+    assert [r["time"] for r in rows] == [
+        "2026-01-03 11:00:00", "2026-01-02 10:00:00", "2026-01-01 09:00:00"]
+
+
+def test_filters(tmp_path):
+    cap = make(tmp_path)
+    full = (date(2026, 1, 1), date(2026, 1, 31))
+    assert len(load_history(cap, *full, product="제품b")) == 1
+    assert [r["human"] for r in load_history(cap, *full, human="NG")] == ["NG"]
+    mism = load_history(cap, *full, mismatch_only=True)
+    assert len(mism) == 1 and mism[0]["ai"] == "NG" and mism[0]["human"] == "OK"
+
+
+def test_limit_and_broken_file(tmp_path):
+    cap = make(tmp_path)
+    bad = cap / "20260105_090000"
+    bad.mkdir()
+    (bad / "result.json").write_text("{깨진", encoding="utf-8")
+    full = (date(2026, 1, 1), date(2026, 1, 31))
+    assert len(load_history(cap, *full)) == 4      # 깨진 것은 건너뜀
+    assert len(load_history(cap, *full, limit=2)) == 2
+    assert load_history(tmp_path / "none", *full) == []
+
+
+def test_face_images_prefers_heatmap(tmp_path):
+    (tmp_path / "front.jpg").write_bytes(b"x")
+    (tmp_path / "front_heatmap.jpg").write_bytes(b"x")
+    (tmp_path / "top.jpg").write_bytes(b"x")
+    got = face_images(tmp_path, ("front", "back", "top"))
+    assert got["front"][1] is True and got["top"][1] is False and "back" not in got
+
+
+def test_history_tab_lists_and_shows_photos(tmp_path):
+    import os
+
+    os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
+    import cv2
+    import numpy as np
+    from PySide6.QtCore import QDate
+    from PySide6.QtWidgets import QApplication
+
+    from vision_inspection.history_tab import HistoryTab
+
+    app = QApplication.instance() or QApplication([])
+    cap = tmp_path / "cap"
+    today = date.today().strftime("%Y%m%d")
+    write_record(cap / f"{today}_090000", "제품A", "NG", ["납땜 이상"], {"back": "연결 안 됨"}, "OK")
+    write_record(cap / f"{today}_100000", "제품B", "OK", [], {}, "OK")
+    (cap / f"{today}_090000" / "front.jpg").write_bytes(
+        cv2.imencode(".jpg", np.full((40, 60, 3), 90, np.uint8))[1].tobytes())
+    tab = HistoryTab(cap)
+    tab.end.setDate(QDate.currentDate())
+    tab.refresh()
+    assert tab.table.rowCount() == 2 and tab.count.text().startswith("2건")
+    assert tab.table.item(0, 1).text() == "제품B"          # 최근 것이 위
+    tab.table.selectRow(1)
+    app.processEvents()
+    assert "제품A" in tab.detail_title.text() and "AI OK → 사람 NG" in tab.detail_title.text()
+    assert not tab.thumbs["front"].pixmap().isNull()       # 사진이 있는 면
+    assert tab.thumbs["top"].pixmap().isNull()             # 사진이 없는 면
+    tab.product.setText("제품b")
+    tab.refresh()
+    assert tab.table.rowCount() == 1
