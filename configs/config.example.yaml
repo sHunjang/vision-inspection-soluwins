@@ -21,3 +21,10 @@ defect_types:
   - 납땜 이상
   - 기판 이상
   - 기타
+# 사내 DB 서버 (PostgreSQL). 실제 값은 config.local.yaml 에만 적는다.
+database:
+  host: "DB서버주소"
+  port: 5432
+  name: vision
+  user: postgres
+  password: "비밀번호"

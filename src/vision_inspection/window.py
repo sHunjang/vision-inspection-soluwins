@@ -22,7 +22,7 @@ from PySide6.QtWidgets import (
 )
 
 from vision_inspection.multi_camera import FACES, CameraSet, save_set
-from vision_inspection.records import write_record
+from vision_inspection.records import read_record, write_record
 
 log = logging.getLogger(__name__)
 FACE_NAMES = {"front": "앞", "back": "뒤", "left": "왼쪽", "right": "오른쪽", "top": "위"}
@@ -58,10 +58,10 @@ class MainWindow(QMainWindow):
     """제품 선택 → 검사 시작 → 5면 표시 → 사람이 OK/NG 확인."""
 
     def __init__(self, cams: CameraSet, data_dir: Path, products: list[str],
-                 defect_types: list[str]) -> None:
+                 defect_types: list[str], db=None) -> None:
         super().__init__()
         self.setWindowTitle("단자대 외관 검사")
-        self.cams, self.data_dir = cams, data_dir
+        self.cams, self.data_dir, self.db = cams, data_dir, db
         self.errors: dict[str, str] = {}
         self.folder: Path | None = None
         self._thread: QThread | None = None
@@ -155,8 +155,11 @@ class MainWindow(QMainWindow):
             self.status.setText("NG는 불량 유형을 하나 이상 체크하세요.")
             return
         write_record(self.folder, self.product.currentText().strip(), result, types, self.errors)
+        note = ""
+        if self.db is not None and not self.db.save(self.folder, read_record(self.folder)):
+            note = " (DB 저장 실패: 파일에는 저장됨, 나중에 다시 올립니다)"
         for c in self.defects:
             c.setChecked(False)
         self._set_judge_enabled(False)
         self.folder = None
-        self.status.setText(f"{result} 기록 완료. 다음 제품을 놓고 [검사 시작]을 누르세요.")
+        self.status.setText(f"{result} 기록 완료{note}. 다음 제품을 놓고 [검사 시작]을 누르세요.")
