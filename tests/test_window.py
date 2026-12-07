@@ -78,3 +78,23 @@ def test_worker_runs_judge_after_capture(win, tmp_path):
     worker.done.connect(lambda fr, er, folder, ai: got.append(ai))
     worker.run()
     assert sorted(got[0]) == sorted(FACES)
+
+
+def test_heatmap_toggle_changes_ng_face_only(win, tmp_path):
+    import numpy as np
+
+    from vision_inspection.judge import FaceResult
+
+    _, w = win
+    w._t0 = 0.0
+    frame = np.full((120, 160, 3), 100, np.uint8)
+    amap = np.zeros((256, 256), np.float32)
+    amap[100:160, 100:160] = 300.0
+    ai = {"front": FaceResult(300.0, "NG", 0.0, 100.0, amap),
+          "back": FaceResult(10.0, "OK", 0.0, 100.0, amap)}
+    w.on_captured({"front": frame, "back": frame}, {}, str(tmp_path / "data" / "t4"), ai)
+    on = w._frame_to_show("front")
+    assert not np.array_equal(on, frame)               # NG 면은 히트맵이 겹침
+    assert np.array_equal(w._frame_to_show("back"), frame)  # OK 면은 그대로
+    w.heat_toggle.setChecked(False)
+    assert np.array_equal(w._frame_to_show("front"), frame)  # 끄면 원래 사진
