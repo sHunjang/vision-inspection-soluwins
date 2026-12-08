@@ -14,10 +14,18 @@ def overlay_result(frame_bgr: np.ndarray, result) -> np.ndarray | None:
 
     위치 보정을 쓴 면은 보정한 사진 위에, 검사 영역을 쓴 면은 그 영역 안에만 겹친다.
     """
-    if result.anomaly_map is None:
+    failures = getattr(result, "slot_failures", None)
+    if result.anomaly_map is None and not failures:
         return None
     base = result.prepared if result.prepared is not None else frame_bgr
-    return make_overlay(base, result.anomaly_map, result.threshold, result.roi)
+    out = (make_overlay(base, result.anomaly_map, result.threshold, result.roi)
+           if result.anomaly_map is not None else base.copy())
+    h, w = out.shape[:2]
+    for f in failures or []:  # 번호 스티커가 다른 칸은 빨간 네모로 표시
+        x0, y0, x1, y1 = f.box
+        cv2.rectangle(out, (round(x0 * w), round(y0 * h)), (round(x1 * w), round(y1 * h)),
+                      (0, 0, 255), max(w // 600, 2))
+    return out
 
 
 def make_overlay(frame_bgr: np.ndarray, amap: np.ndarray, threshold: float,

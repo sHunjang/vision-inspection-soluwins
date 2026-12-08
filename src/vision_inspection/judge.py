@@ -16,6 +16,7 @@ import numpy as np
 import onnxruntime as ort
 
 from vision_inspection.preprocess import Preprocess, Roi
+from vision_inspection.slots import SlotChecker, SlotFailure
 
 log = logging.getLogger(__name__)
 
@@ -34,6 +35,7 @@ class FaceResult:
     model_version: str = ""  # 판정에 쓴 모델 파일의 짧은 식별 코드
     prepared: np.ndarray | None = None  # 위치 보정을 한 전체 사진 (보정을 안 쓰면 None)
     roi: Roi | None = None              # 검사 영역 (안 쓰면 None). 이상 위치 지도는 이 영역 안의 것이다
+    slot_failures: list[SlotFailure] | None = None  # 번호 스티커 칸 검사에서 걸린 칸 (검사 안 하면 None)
 
 
 def model_version(model_path: Path) -> str:
@@ -64,6 +66,7 @@ class FaceJudge:
         self.threshold = float(json.loads(th.read_text(encoding="utf-8"))["threshold"])
         self.version = model_version(model)
         self.pre = Preprocess.load(model_dir)  # 학습 때 정한 위치 보정, 검사 영역 (없으면 None)
+        self.slots = SlotChecker.load(model_dir)  # 번호 스티커 칸 검사 (설정 없으면 None)
         self.input_name = self.session.get_inputs()[0].name
         self.output_names = [o.name for o in self.session.get_outputs()]
 
@@ -91,9 +94,13 @@ class FaceJudge:
         """점수를 임계값과 비교해 OK/NG 를 정한다."""
         t0 = time.perf_counter()
         s, amap, prepared = self.run(frame_bgr)
-        return FaceResult(s, "NG" if s >= self.threshold else "OK",
+        failures = None
+        if self.slots is not None:
+            failures = self.slots.check(prepared if prepared is not None else frame_bgr)
+        ng = s >= self.threshold or bool(failures)
+        return FaceResult(s, "NG" if ng else "OK",
                           time.perf_counter() - t0, self.threshold, amap, self.version, prepared,
-                          self.pre.roi if self.pre is not None else None)
+                          self.pre.roi if self.pre is not None else None, failures)
 
 
 class ProductJudge:
