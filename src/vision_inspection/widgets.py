@@ -22,6 +22,7 @@ GREEN, RED, BLUE, AMBER = "#22c55e", "#ef4444", "#3b82f6", "#f59e0b"
 STYLE = """
 * { font-family: "Malgun Gothic", "Segoe UI"; font-size: 10.5pt; color: #e6e9ef; }
 QMainWindow, QWidget#root { background: #0f1115; }
+QDialog { background: #14171c; }
 QToolTip { background: #1a1d23; color: #e6e9ef; border: 1px solid #2b3340; }
 
 QFrame#sidebar { background: #14171c; border: 1px solid #232831; border-radius: 14px; }

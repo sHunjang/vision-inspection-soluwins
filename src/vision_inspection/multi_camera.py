@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import logging
 import threading
+import time
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
@@ -12,6 +13,7 @@ from vision_inspection.camera import CameraError, grab_latest, open_camera, save
 
 log = logging.getLogger(__name__)
 
+RETRY_SECONDS = 5.0  # 미리보기에서 연결 실패한 카메라를 다시 시도하는 간격
 FACES = ("front", "back", "left", "right", "top")  # 앞, 뒤, 왼쪽, 오른쪽, 위
 
 
@@ -22,6 +24,7 @@ class CameraSet:
         """sources: {"front": 0, "back": "rtsp://...", ...}"""
         self.sources = sources
         self.caps: dict[str, object] = {}
+        self._retry_at: dict[str, float] = {}  # 연결 실패한 면을 다시 시도할 시각 (미리보기용)
         # 미리보기와 검사 촬영이 같은 카메라를 동시에 읽지 않도록 한 번에 한쪽만 쓰게 한다.
         self._lock = threading.Lock()
         for face in sources:
@@ -37,18 +40,26 @@ class CameraSet:
             log.error("%s 면 카메라 연결 실패", face)
             return False
 
-    def capture(self, flush: int = 5) -> tuple[dict[str, np.ndarray], dict[str, str]]:
+    def capture(self, flush: int = 5, backoff: bool = False
+                ) -> tuple[dict[str, np.ndarray], dict[str, str]]:
         """모든 면을 동시에 찍는다. (성공한 프레임, 실패한 면과 이유)를 돌려준다.
 
         flush: 버리고 읽을 프레임 수. 검사는 5(확실히 최신), 미리보기는 1(빠르게).
+        backoff: True 면 연결에 실패한 면을 RETRY_SECONDS 동안은 다시 열지 않는다. (미리보기가
+                 안 되는 카메라를 계속 열려고 시도하느라 느려지는 것을 막는다. 검사 촬영은 항상 시도)
         """
         frames: dict[str, np.ndarray] = {}
         errors: dict[str, str] = {}
 
         def one(face: str) -> None:
-            if face not in self.caps and not self.reconnect(face):
-                errors[face] = "연결 안 됨"
-                return
+            if face not in self.caps:
+                if backoff and time.monotonic() < self._retry_at.get(face, 0.0):
+                    errors[face] = "연결 안 됨"
+                    return
+                if not self.reconnect(face):
+                    self._retry_at[face] = time.monotonic() + RETRY_SECONDS
+                    errors[face] = "연결 안 됨"
+                    return
             try:
                 frames[face] = grab_latest(self.caps[face], flush)
             except CameraError as e:
@@ -73,6 +84,7 @@ class CameraSet:
                 cap.release()
             self.caps.clear()
             self.sources = dict(sources)
+            self._retry_at.clear()
             for face in self.sources:
                 self.reconnect(face)
 

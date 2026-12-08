@@ -38,3 +38,25 @@ def test_save_set_makes_one_file_per_face(video, tmp_path):
     cams.close()
     paths = save_set(frames, tmp_path / "out", "t1")
     assert sorted(p.name for p in paths) == sorted(f"{f}.jpg" for f in FACES)
+
+
+def test_backoff_skips_reopening_failed_camera(monkeypatch):
+    """미리보기(backoff=True)는 연결 실패한 카메라를 매번 다시 열지 않는다. 검사 촬영은 항상 시도."""
+    from vision_inspection import multi_camera as mc
+
+    calls = []
+
+    def fake_open(source):
+        calls.append(source)
+        raise mc.CameraError("실패")
+
+    monkeypatch.setattr(mc, "open_camera", fake_open)
+    cams = mc.CameraSet({"front": 9})
+    assert len(calls) == 1                    # 처음 연결 시도
+    cams.capture(flush=1, backoff=True)       # 첫 미리보기: 아직 시도 시각 기록이 없어 한 번 더 시도
+    n = len(calls)
+    cams.capture(flush=1, backoff=True)
+    cams.capture(flush=1, backoff=True)
+    assert len(calls) == n                    # 대기 중이라 더 열지 않음
+    cams.capture(flush=5)                     # 검사 촬영은 바로 시도
+    assert len(calls) == n + 1

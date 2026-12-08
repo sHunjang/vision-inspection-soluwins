@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import logging
 import os
+import time
 from pathlib import Path
 
 import cv2
@@ -18,6 +19,7 @@ import numpy as np
 log = logging.getLogger(__name__)
 
 PREFIX = "usb3v:"
+RESET_WAIT = 6.0      # 카메라 재부팅 후 다시 나타나기를 기다리는 시간(초)
 FETCH_TIMEOUT = 3.0  # 프레임이 이 시간(초) 안에 안 오면 읽기 실패
 
 # Bayer 형식 -> OpenCV 변환 코드 (OpenCV 는 이름의 앞뒤 글자 순서가 반대다)
@@ -79,25 +81,48 @@ class Usb3VisionCapture:
         self._ia = None
         key = source[len(PREFIX):].strip()
         try:
-            h = _get_harvester()
-            infos = h.device_info_list
-            if key.isdigit() and int(key) < len(infos):
-                index = int(key)
-            else:
-                index = next(i for i, d in enumerate(infos) if d.serial_number == key)
-            self._ia = h.create(index)
-            node = self._ia.remote_device.node_map
-            try:
-                if "BGR8" in node.PixelFormat.symbolics:  # 카메라가 색 변환까지 해 주면 그것을 쓴다
-                    node.PixelFormat.value = "BGR8"
-            except Exception as e:  # noqa: BLE001  (다른 프로그램이 쓰는 중이면 못 바꾼다)
-                log.warning("픽셀 형식을 바꾸지 못했습니다(그대로 사용): %s", e)
-            self._ia.start()
-            log.info("산업용 카메라 연결: %s (%s)", infos[index].model, infos[index].serial_number)
+            if not self._open(key):
+                # 프로그램이 강제로 꺼지면 카메라가 촬영 상태로 굳어 설정을 못 바꾼다. 한 번 초기화한다.
+                log.warning("산업용 카메라가 이전 촬영 상태로 굳어 있어 초기화합니다: %s", source)
+                self._reset()
+                time.sleep(RESET_WAIT)
+                if not self._open(key):
+                    raise RuntimeError("초기화 후에도 카메라를 쓸 수 없습니다")
         except Exception as e:  # noqa: BLE001  (목록에 없음, SDK 없음 등 모두 '열 수 없음')
             log.error("산업용 카메라를 열 수 없습니다: %s (%s) - SpinView 나 다른 검사 프로그램이 "
                       "카메라를 쓰고 있는지 확인하세요", source, e)
             self.release()
+
+    def _open(self, key: str) -> bool:
+        """카메라를 열고 촬영을 시작한다. 이전 촬영 상태로 굳어 있어 설정을 못 바꾸면 False."""
+        h = _get_harvester()
+        infos = h.device_info_list
+        if key.isdigit() and int(key) < len(infos):
+            index = int(key)
+        else:
+            index = next(i for i, d in enumerate(infos) if d.serial_number == key)
+        self._ia = h.create(index)
+        node = self._ia.remote_device.node_map
+        try:
+            if "BGR8" in node.PixelFormat.symbolics:  # 카메라가 색 변환까지 해 주면 그것을 쓴다
+                node.PixelFormat.value = "BGR8"
+        except Exception as e:  # noqa: BLE001  (촬영 중인 카메라는 설정을 바꿀 수 없다)
+            log.warning("픽셀 형식을 바꾸지 못했습니다: %s", e)
+            return False
+        self._ia.start()
+        log.info("산업용 카메라 연결: %s (%s)", infos[index].model, infos[index].serial_number)
+        return True
+
+    def _reset(self) -> None:
+        """카메라를 재부팅(DeviceReset)한다. 몇 초 뒤 다시 나타난다.
+
+        재부팅되는 카메라의 연결은 닫지 않고 버린다. (사라진 장치를 닫으려 하면 프로그램이 죽는다)
+        """
+        try:
+            self._ia.remote_device.node_map.DeviceReset.execute()
+        except Exception as e:  # noqa: BLE001
+            log.warning("DeviceReset 실패: %s", e)
+        self._ia = None
 
     def isOpened(self) -> bool:
         return self._ia is not None
