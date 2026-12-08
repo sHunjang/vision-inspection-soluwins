@@ -9,13 +9,21 @@ import shutil
 import tempfile
 from pathlib import Path
 
+import cv2
+import numpy as np
+
+from vision_inspection.preprocess import Roi, align_translation, save_settings
+
 log = logging.getLogger(__name__)
 
 
-def train_one(normal_dir: Path, out_dir: Path, max_images: int | None = None) -> Path:
+def train_one(normal_dir: Path, out_dir: Path, max_images: int | None = None,
+              roi: Roi | None = None, align: bool = False) -> Path:
     """normal_dir 의 정상 사진으로 Padim 모델을 학습해 out_dir/model.onnx 를 만든다.
 
     Anomalib 은 한글 경로를 못 읽으므로, 사진을 영문 임시 폴더로 복사해서 학습한다.
+    roi: 검사 영역(없으면 사진 전체). align: 첫 번째 사진을 기준으로 위치를 보정할지.
+    쓴 설정은 out_dir 의 roi.json(과 reference.jpg)에 저장되어, 판정할 때도 똑같이 적용된다.
     """
     import onnx
     from anomalib.data import Folder
@@ -31,8 +39,18 @@ def train_one(normal_dir: Path, out_dir: Path, max_images: int | None = None) ->
     with tempfile.TemporaryDirectory(prefix="vi_train_") as tmp:
         stage = Path(tmp) / "normal"
         stage.mkdir()
+        reference = None
         for i, img in enumerate(images):
-            shutil.copy2(img, stage / f"{i:05d}.jpg")
+            if roi is None and not align:
+                shutil.copy2(img, stage / f"{i:05d}.jpg")
+                continue
+            frame = cv2.imdecode(np.fromfile(str(img), np.uint8), cv2.IMREAD_COLOR)
+            if align:
+                reference = frame if reference is None else reference
+                frame, _ = align_translation(frame, reference)
+            if roi is not None:
+                frame = roi.crop(frame)
+            (stage / f"{i:05d}.jpg").write_bytes(cv2.imencode(".jpg", frame)[1].tobytes())
         log.info("학습 시작: 정상 %d장", len(images))
 
         data = Folder(
@@ -54,5 +72,6 @@ def train_one(normal_dir: Path, out_dir: Path, max_images: int | None = None) ->
         dst = out_dir / "model.onnx"
         # 내보내기가 가중치를 model.onnx.data 로 따로 빼 둘 수 있어서, 하나의 파일로 합쳐 저장한다.
         onnx.save_model(onnx.load(str(onnx_files[0])), str(dst), save_as_external_data=False)
-    log.info("모델 저장: %s", dst)
+    save_settings(out_dir, roi, reference)
+    log.info("모델 저장: %s (검사 영역 %s, 위치 보정 %s)", dst, roi is not None, align)
     return dst

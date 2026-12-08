@@ -23,7 +23,7 @@ from PySide6.QtWidgets import (
 )
 
 from vision_inspection.camera import save_frame
-from vision_inspection.heatmap import make_overlay
+from vision_inspection.heatmap import overlay_result
 from vision_inspection.history_tab import HistoryTab
 from vision_inspection.judge import FaceResult, ProductJudge, overall
 from vision_inspection.model_tab import ModelTab
@@ -70,9 +70,8 @@ class CaptureWorker(QObject):
         ai = self.judge.judge(self.product, usable) if self.judge else {}
         # NG 인 면은 이상 위치를 겹친 사진도 같은 폴더에 남긴다. (나중에 왜 NG 였는지 볼 수 있게)
         for face, r in ai.items():
-            if r.result == "NG" and r.anomaly_map is not None:
-                save_frame(make_overlay(frames[face], r.anomaly_map, r.threshold),
-                           self.data_dir / stamp, f"{face}_heatmap.jpg")
+            if r.result == "NG" and (overlay := overlay_result(frames[face], r)) is not None:
+                save_frame(overlay, self.data_dir / stamp, f"{face}_heatmap.jpg")
         self.done.emit(frames, errors, str(self.data_dir / stamp), ai, issues)
 
 
@@ -371,9 +370,10 @@ class MainWindow(QMainWindow):
         """결과 화면에 보여 줄 사진. 히트맵이 켜져 있고 NG 인 면이면 이상 위치를 겹친 사진."""
         frame = self.frames[face]
         r: FaceResult | None = self.ai.get(face)
-        if (self.heat_toggle.isChecked() and r is not None and r.result == "NG"
-                and r.anomaly_map is not None):
-            return make_overlay(frame, r.anomaly_map, r.threshold)
+        if self.heat_toggle.isChecked() and r is not None and r.result == "NG":
+            overlay = overlay_result(frame, r)
+            if overlay is not None:
+                return overlay
         return frame
 
     def _show_result_frames(self) -> None:
