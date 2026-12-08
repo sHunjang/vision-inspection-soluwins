@@ -41,3 +41,11 @@ def test_set_sources_reconnects(tmp_path):
     frames, errors = cams.capture(flush=1)
     assert list(frames) == ["back"] and not errors
     cams.close()
+
+
+def test_dialog_matches_index_style_industrial_setting():
+    found = [("Blackfly S (시리얼 1)", "usb3v:1")]
+    d = CameraDialog({"front": "usb3v:0", "back": 5}, found)
+    assert d.combos["front"].currentText() == "Blackfly S (시리얼 1)"   # 순서 번호 -> 찾은 카메라
+    assert d.combos["back"].currentText() == "5"                      # '현재 설정:' 같은 접두어 없음
+    assert d.sources() == {"front": "usb3v:1", "back": 5}

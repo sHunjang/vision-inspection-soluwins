@@ -29,9 +29,18 @@ class CameraDialog(QDialog):
         self._value: dict[str, int | str] = {}
         options = list(found)
         known = {v for _, v in found}
+        # "usb3v:0" 처럼 순서 번호로 적힌 산업용 카메라는 찾은 카메라 목록의 같은 순서와 같은 것으로 본다
+        industrial = [v for _, v in found if isinstance(v, str) and v.startswith("usb3v:")]
+        current = dict(current)
+        for face, v in current.items():
+            if isinstance(v, str) and v.startswith("usb3v:") and v[6:].isdigit() \
+                    and int(v[6:]) < len(industrial):
+                current[face] = industrial[int(v[6:])]
         for v in current.values():
             if v not in known and v not in ("", None):
-                options.append((f"현재 설정: {_hide_password(v)}", v))
+                text = _hide_password(v)
+                if text not in self._value and all(text != t for t, _ in options):
+                    options.append((text, v))
         for text, v in options:
             self._value[text] = v
         self.combos: dict[str, QComboBox] = {}
