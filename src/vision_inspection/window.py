@@ -6,9 +6,10 @@ import threading
 import time
 from pathlib import Path
 
-from PySide6.QtCore import QObject, QThread, Signal
+from PySide6.QtCore import QObject, Qt, QThread, Signal
 from PySide6.QtGui import QKeySequence, QShortcut
 from PySide6.QtWidgets import (
+    QApplication,
     QCheckBox,
     QComboBox,
     QFrame,
@@ -23,6 +24,9 @@ from PySide6.QtWidgets import (
 )
 
 from vision_inspection.camera import save_frame
+from vision_inspection.camera_dialog import CameraDialog
+from vision_inspection.camera_scan import list_cameras
+from vision_inspection.config import save_cameras
 from vision_inspection.heatmap import overlay_result
 from vision_inspection.history_tab import HistoryTab
 from vision_inspection.judge import FaceResult, ProductJudge, overall
@@ -105,12 +109,14 @@ class MainWindow(QMainWindow):
 
     def __init__(self, cams: CameraSet, data_dir: Path, products: list[str],
                  defect_types: list[str], db=None, judge: ProductJudge | None = None,
-                 preview: bool = True, limits: QualityLimits | None = None) -> None:
+                 preview: bool = True, limits: QualityLimits | None = None,
+                 config_path: Path | None = None) -> None:
         super().__init__()
         self.setWindowTitle("단자대 외관 검사")
         self.resize(1480, 860)
         self.setStyleSheet(STYLE)
         self.cams, self.data_dir, self.db, self.judge = cams, data_dir, db, judge
+        self.config_path = config_path
         self.ai: dict = {}
         self.issues: dict[str, str] = {}
         self.limits = limits or QualityLimits()
@@ -139,6 +145,9 @@ class MainWindow(QMainWindow):
         self.heat_toggle = QCheckBox("결함 위치 표시 (히트맵)")
         self.heat_toggle.setChecked(True)
         self.heat_toggle.setToolTip("AI가 이상하다고 본 위치를 NG인 면의 사진 위에 붉게 표시합니다")
+        self.camera_btn = QPushButton("카메라 설정")
+        self.camera_btn.setToolTip("면마다 어떤 카메라를 쓸지 이 PC에서 찾아 고릅니다")
+        self.camera_btn.setEnabled(config_path is not None)
         self.last = LastCard()
         self.today = DonutCard("오늘 검사")
         self.month = DonutCard("이번 달 검사")
@@ -156,6 +165,7 @@ class MainWindow(QMainWindow):
         side.addWidget(self.product)
         side.addWidget(self.start_btn)
         side.addWidget(self.heat_toggle)
+        side.addWidget(self.camera_btn)
         side.addSpacing(4)
         side.addWidget(self.last)
         side.addWidget(self.today)
@@ -229,6 +239,7 @@ class MainWindow(QMainWindow):
 
         self.start_btn.clicked.connect(self.start_inspection)
         self.heat_toggle.toggled.connect(lambda _: self._show_result_frames())
+        self.camera_btn.clicked.connect(self.choose_cameras)
         self.ok_btn.clicked.connect(lambda: self.judge_result("OK"))
         self.ng_btn.clicked.connect(lambda: self.judge_result("NG"))
         for key, slot in (("F5", self.start_inspection),
@@ -281,6 +292,30 @@ class MainWindow(QMainWindow):
             self._preview_thread.quit()
             self._preview_thread.wait(3000)
         super().closeEvent(event)
+
+    def choose_cameras(self) -> None:
+        """카메라 설정 창: 연결된 카메라를 찾아 면마다 고르게 하고, 저장한 뒤 다시 연결한다."""
+        if self.config_path is None:
+            return
+        self._pause_preview(True)
+        self.cams.close()  # 쓰는 중인 카메라는 검색에서 안 보이므로 먼저 닫는다
+        QApplication.setOverrideCursor(Qt.WaitCursor)
+        try:
+            found = list_cameras()
+        finally:
+            QApplication.restoreOverrideCursor()
+        dialog = CameraDialog(self.cams.sources, found, self)
+        sources = self.cams.sources
+        if dialog.exec():
+            sources = dialog.sources()
+            try:
+                save_cameras(self.config_path, sources)
+            except OSError as e:
+                log.error("카메라 설정 저장 실패: %s", e)
+                self.status.setText(f"카메라 설정을 파일에 저장하지 못했습니다: {e}")
+        self.cams.set_sources(sources)
+        self._pause_preview(False)
+        self.status.setText(f"카메라 설정 적용: {len(sources)}면 연결 시도")
 
     def _pause_preview(self, paused: bool) -> None:
         if self._preview is not None:
