@@ -82,3 +82,34 @@ def test_history_tab_lists_and_shows_photos(tmp_path):
     tab.product.setText("제품b")
     tab.refresh()
     assert tab.table.rowCount() == 1
+
+
+def test_history_tab_keeps_selection_after_search(tmp_path):
+    import os
+
+    os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
+    from PySide6.QtCore import QDate
+    from PySide6.QtWidgets import QApplication
+
+    from vision_inspection.history_tab import HistoryTab
+
+    app = QApplication.instance() or QApplication([])
+    cap = tmp_path / "cap"
+    today = date.today().strftime("%Y%m%d")
+    for t, prod in [("090000", "제품A"), ("100000", "제품B"), ("110000", "제품A")]:
+        write_record(cap / f"{today}_{t}", prod, "OK", [], {}, "OK")
+    tab = HistoryTab(cap)
+    tab.end.setDate(QDate.currentDate())
+    tab.refresh()
+    tab.table.selectRow(1)  # 10시 제품B
+    app.processEvents()
+    tab.refresh()           # 같은 조건으로 다시 조회
+    assert tab.table.item(tab.table.currentRow(), 1).text() == "제품B"
+    assert "제품B" in tab.detail_title.text()
+    tab.product.setText("제품A")   # 선택한 기록이 조건에서 빠지면 선택이 풀린다
+    tab.refresh()
+    assert not tab.table.selectedItems()
+    assert "선택하면" in tab.detail_title.text()
+    tab.product.setText("제품b")   # 다시 포함되어도 풀렸던 선택은 되살리지 않는다
+    tab.refresh()
+    assert tab.table.rowCount() == 1 and not tab.table.selectedItems()

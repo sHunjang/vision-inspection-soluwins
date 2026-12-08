@@ -111,7 +111,8 @@ class HistoryTab(QWidget):
         self.table.itemSelectionChanged.connect(self.show_selected)
 
     def refresh(self) -> None:
-        """조건대로 다시 찾아서 표를 채운다."""
+        """조건대로 다시 찾아서 표를 채운다. 선택해 둔 기록이 결과에 아직 있으면 선택을 유지한다."""
+        keep = self._selected_folder()
         s, e = self.start.date(), self.end.date()
         rows = load_history(
             self.capture_dir, date(s.year(), s.month(), s.day()), date(e.year(), e.month(), e.day()),
@@ -120,6 +121,8 @@ class HistoryTab(QWidget):
             self.mismatch.isChecked(),
         )
         self.rows = rows
+        self.table.blockSignals(True)  # 채우는 동안 '선택 바뀜' 신호가 여러 번 나가지 않게 한다
+        self.table.clearSelection()
         self.table.setRowCount(len(rows))
         for i, r in enumerate(rows):
             note = ", ".join(f"{FACE_NAMES.get(f, f)} 카메라 오류" for f in r["errors"])
@@ -136,7 +139,19 @@ class HistoryTab(QWidget):
                 self.table.setItem(i, c, item)
         more = f" (최근 {MAX_ROWS}건까지만 표시)" if len(rows) >= MAX_ROWS else ""
         self.count.setText(f"{len(rows)}건{more}")
+        self.table.setCurrentCell(-1, -1)  # 일단 아무것도 선택하지 않은 상태로 만든다
+        self.table.clearSelection()
+        for i, r in enumerate(rows):
+            if keep is not None and r["folder"] == keep:
+                self.table.selectRow(i)
+                break
+        self.table.blockSignals(False)
         self.show_selected()
+
+    def _selected_folder(self) -> Path | None:
+        """지금 선택된 기록의 폴더. 선택이 없으면 None."""
+        idx = self.table.currentRow() if self.table.selectedItems() else -1
+        return self.rows[idx]["folder"] if 0 <= idx < len(self.rows) else None
 
     def show_selected(self) -> None:
         """선택한 행의 면별 사진을 아래에 보여 준다. 선택이 없으면 비운다."""
