@@ -18,12 +18,14 @@ def write_record(
     ai_result: str | None = None,
     ai_scores: dict[str, float] | None = None,
     ai_models: dict[str, dict] | None = None,
+    quality_issues: dict[str, str] | None = None,
 ) -> Path:
     """한 번의 검사 기록을 folder/result.json 에 쓴다.
 
     human_result: 사람이 최종 확인한 결과 ("OK" 또는 "NG").
     ai_result: AI 판정 (모델이 없으면 None).
     ai_scores: 면별 AI 이상 점수.
+    quality_issues: 사진 품질 문제가 있어 AI 판정에서 뺀 면 {면: 이유}.
     ai_models: 면별로 판정에 쓴 모델 {"version": 식별 코드, "threshold": 임계값}.
     """
     if human_result not in ("OK", "NG"):
@@ -34,6 +36,7 @@ def write_record(
         "ai_result": ai_result,
         "ai_scores": ai_scores or {},
         "ai_models": ai_models or {},
+        "quality_issues": quality_issues or {},
         "human_result": human_result,
         "defect_types": defect_types if human_result == "NG" else [],
         "camera_errors": errors,

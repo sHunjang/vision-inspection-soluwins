@@ -54,6 +54,7 @@ def load_history(
             "defects": rec.get("defect_types", []),
             "scores": rec.get("ai_scores", {}),
             "models": rec.get("ai_models", {}),
+            "quality": rec.get("quality_issues", {}),
             "errors": rec.get("camera_errors", {}),
         })
         if len(rows) >= limit:

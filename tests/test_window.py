@@ -12,6 +12,7 @@ pytest.importorskip("PySide6")
 from PySide6.QtWidgets import QApplication
 
 from vision_inspection.multi_camera import FACES, CameraSet
+from vision_inspection.quality import QualityLimits
 from vision_inspection.window import MainWindow
 
 
@@ -74,11 +75,41 @@ def test_worker_runs_judge_after_capture(win, tmp_path):
 
     _, w = win
     got = []
-    worker = CaptureWorker(w.cams, tmp_path / "data", "제품A", FakeJudge())
-    worker.done.connect(lambda fr, er, folder, ai: got.append(ai))
+    # 시험 영상은 단색이라 기본 품질 기준에서는 걸러지므로, 기준을 풀어서 AI 호출만 확인한다
+    worker = CaptureWorker(w.cams, tmp_path / "data", "제품A", FakeJudge(),
+                           QualityLimits(dark=0, bright=256, blur=0))
+    worker.done.connect(lambda fr, er, folder, ai, issues: got.append(ai))
     worker.run()
     assert sorted(got[0]) == sorted(FACES)
 
+
+def test_bad_quality_faces_are_not_sent_to_ai(win, tmp_path):
+    from vision_inspection.window import CaptureWorker
+
+    seen = []
+
+    class SpyJudge:
+        def judge(self, product, frames):
+            seen.append(sorted(frames))
+            return {}
+
+    _, w = win
+    got = []
+    worker = CaptureWorker(w.cams, tmp_path / "data", "제품A", SpyJudge())   # 기본 기준
+    worker.done.connect(lambda fr, er, folder, ai, issues: got.append(issues))
+    worker.run()
+    assert seen == [[]]                       # 단색 영상 = 초점 흐림 -> AI 에 넘어가지 않음
+    assert sorted(got[0]) == sorted(FACES)
+
+
+def test_quality_issue_shown_and_recorded(win, tmp_path):
+    _, w = win
+    w._t0 = 0.0
+    w.on_captured({}, {}, str(tmp_path / "data" / "t5"), {}, {"top": "너무 어두움"})
+    assert "품질 확인 필요" in w.banner.text() and "위(너무 어두움)" in w.banner.text()
+    w.judge_result("OK")
+    rec = json.loads((tmp_path / "data" / "t5" / "result.json").read_text(encoding="utf-8"))
+    assert rec["quality_issues"] == {"top": "너무 어두움"}
 
 def test_heatmap_toggle_changes_ng_face_only(win, tmp_path):
     import numpy as np

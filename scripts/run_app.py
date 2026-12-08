@@ -18,6 +18,7 @@ from vision_inspection.db import RecordDb
 from vision_inspection.judge import ProductJudge
 from vision_inspection.logs import setup_logging
 from vision_inspection.multi_camera import CameraSet
+from vision_inspection.quality import QualityLimits
 from vision_inspection.window import MainWindow
 
 
@@ -39,6 +40,7 @@ def main() -> None:
         cfg.get("defect_types", []),
         db,
         ProductJudge(models),
+        limits=QualityLimits.from_config(cfg.get("quality")),
     )
     win.show()
     code = app.exec()

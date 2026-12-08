@@ -172,6 +172,12 @@ class FaceCard(QFrame):
         repolish(self)
         repolish(self.foot)
 
+    def set_quality(self, issue: str | None) -> None:
+        """사진 품질 문제(어두움, 흐림 등)를 아래 줄에 노란 글씨로 보여 준다. None 이면 지운다."""
+        self.set_result(None)
+        if issue:
+            self.foot.setText(f'<span style="color:{AMBER}">⚠ {issue}</span>')
+
     def set_no_model(self) -> None:
         """AI 모델이 없는 면 표시."""
         self.set_result(None)
