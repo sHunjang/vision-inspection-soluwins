@@ -15,4 +15,5 @@ dependencies:
       - PySide6>=6.7                   # 검사 화면
       - psycopg[binary]>=3.2           # 사내 PostgreSQL 기록
       - onnxruntime>=1.20              # AI 판정 (CPU)
+      - harvesters>=1.4               # 산업용 USB3 Vision 카메라 (Spinnaker SDK 필요)
       - PyYAML>=6.0                    # 설정 파일

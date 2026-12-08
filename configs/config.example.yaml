@@ -6,6 +6,7 @@ cameras:
   left: 2       # 왼쪽
   right: 3      # 오른쪽
   top: "rtsp://계정:비밀번호@카메라IP:554/경로"   # 위 (IP 카메라 예시)
+  # 산업용 USB3 Vision 카메라(예: Blackfly S)는 "usb3v:0"(연결 순서) 또는 "usb3v:시리얼번호" 로 적는다.
 paths:
   data: "../vision-data"   # 촬영 이미지를 저장할 곳 (저장소 밖)
   models: "../vision-models"   # 학습한 모델(.onnx)을 둘 곳 (저장소 밖)

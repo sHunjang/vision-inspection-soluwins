@@ -173,6 +173,21 @@ python scripts\setup_db.py
 python scripts\run_app.py
 ```
 
+### 산업용 USB3 카메라 (Blackfly S 등) 쓰기
+
+FLIR/Teledyne Blackfly S 같은 **USB3 Vision 카메라는 웹캠이 아니라서** `0`, `1` 같은 번호로는 열리지 않습니다. 설정에 `"usb3v:..."`로 적습니다.
+
+```yaml
+cameras:
+  front: "usb3v:0"          # 연결된 산업용 카메라 중 첫 번째
+  back: "usb3v:24521858"    # 시리얼 번호로 지정 (연결 순서가 바뀌어도 안전)
+```
+
+- 필요한 것: **Spinnaker SDK**(드라이버, 개발 PC와 현장 PC 모두)와 Python 라이브러리 `harvesters`(`pip install harvesters`). SDK가 설치한 GenTL 파일(`Spinnaker_GenTL_*.cti`)을 자동으로 찾고, 위치가 다르면 환경변수 `GENICAM_GENTL64_PATH`에 폴더를 적습니다.
+- 카메라는 **USB 3.0 포트**에 꽂고, 프로그램을 실행하는 동안 **SpinView는 꺼 두세요.** (한 카메라를 두 프로그램이 동시에 열 수 없습니다.)
+- 노출과 게인은 카메라의 자동(Continuous) 설정을 그대로 씁니다. 밝기를 고정하려면 SpinView에서 설정해 저장하는 방법이 있습니다.
+- 사진이 새까맣게 나오면 렌즈 뚜껑, 조리개(렌즈의 조리개 링), 조명을 먼저 확인하세요.
+
 ### 3. 카메라만 따로 확인하고 싶을 때
 
 ```powershell
