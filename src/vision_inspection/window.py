@@ -6,6 +6,7 @@ import threading
 import time
 from pathlib import Path
 
+import cv2
 from PySide6.QtCore import QObject, Qt, QThread, Signal
 from PySide6.QtGui import QKeySequence, QShortcut
 from PySide6.QtWidgets import (
@@ -46,7 +47,8 @@ from vision_inspection.widgets import (
 )
 
 log = logging.getLogger(__name__)
-PREVIEW_INTERVAL = 0.2  # 미리보기 갱신 간격(초)
+PREVIEW_INTERVAL = 0.05  # 미리보기 갱신 간격(초). 실제로는 촬영 시간이 더해져 더 길다
+PREVIEW_WIDTH = 960      # 미리보기 사진을 이 가로 크기로 줄여서 화면에 보낸다 (화면 처리 부담 감소)
 
 
 class CaptureWorker(QObject):
@@ -79,6 +81,14 @@ class CaptureWorker(QObject):
         self.done.emit(frames, errors, str(self.data_dir / stamp), ai, issues)
 
 
+def _shrink(img):
+    """미리보기용으로 가로 PREVIEW_WIDTH 보다 크면 줄인다. (검사 촬영 사진은 원본 그대로 쓴다)"""
+    h, w = img.shape[:2]
+    if w <= PREVIEW_WIDTH:
+        return img
+    return cv2.resize(img, (PREVIEW_WIDTH, round(h * PREVIEW_WIDTH / w)), interpolation=cv2.INTER_AREA)
+
+
 class PreviewWorker(QObject):
     """검사 전에 카메라 위치와 조명을 맞출 수 있도록 5면 영상을 계속 보내 준다."""
 
@@ -89,13 +99,19 @@ class PreviewWorker(QObject):
         self.cams = cams
         self._stop = threading.Event()
         self.paused = threading.Event()  # 검사 중, 판정 대기 중에는 멈춘다
+        self.pending = threading.Event()  # 화면이 아직 못 그린 사진이 있다 (쌓여서 지연되지 않게 기다린다)
 
     def run(self) -> None:
         """멈추라고 할 때까지 일정 간격으로 빠르게 찍어서 화면에 보낸다."""
         while not self._stop.is_set():
+            if self.pending.is_set():
+                self._stop.wait(0.005)
+                continue
             if not self.paused.is_set():
-                frames, errors = self.cams.capture(flush=1)
+                frames, errors = self.cams.capture(flush=1, backoff=True)
+                frames = {f: _shrink(img) for f, img in frames.items()}
                 if not self.paused.is_set():
+                    self.pending.set()
                     self.frame_ready.emit(frames, errors)
             self._stop.wait(PREVIEW_INTERVAL)
 
@@ -271,6 +287,13 @@ class MainWindow(QMainWindow):
 
     def on_preview(self, frames: dict, errors: dict) -> None:
         """미리보기 영상을 카드에 보여 준다. (검사 결과를 보여 주는 동안에는 건드리지 않는다)"""
+        try:
+            self._show_preview(frames, errors)
+        finally:
+            if self._preview is not None:
+                self._preview.pending.clear()  # 다 그렸으니 다음 사진을 받아도 된다
+
+    def _show_preview(self, frames: dict, errors: dict) -> None:
         if self.folder is not None or self._thread is not None:
             return
         issues = check_all(frames, self.limits)
