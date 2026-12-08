@@ -28,6 +28,7 @@ from vision_inspection.history_tab import HistoryTab
 from vision_inspection.judge import FaceResult, ProductJudge, overall
 from vision_inspection.model_tab import ModelTab
 from vision_inspection.multi_camera import FACES, CameraSet, save_set
+from vision_inspection.quality import QualityLimits, check_all
 from vision_inspection.records import month_summary, read_record, today_summary, write_record
 from vision_inspection.widgets import (
     FACE_NAMES,
@@ -47,28 +48,32 @@ PREVIEW_INTERVAL = 0.2  # 미리보기 갱신 간격(초)
 class CaptureWorker(QObject):
     """카메라 촬영과 저장, AI 판정을 화면과 다른 스레드에서 한다. (촬영 중 화면이 멈추지 않게)"""
 
-    done = Signal(dict, dict, str, dict)  # 프레임, 오류, 저장 폴더, 면별 AI 결과
+    done = Signal(dict, dict, str, dict, dict)  # 프레임, 오류, 저장 폴더, 면별 AI 결과, 품질 문제
 
     def __init__(self, cams: CameraSet, data_dir: Path, product: str,
-                 judge: ProductJudge | None) -> None:
+                 judge: ProductJudge | None, limits: QualityLimits | None = None) -> None:
         super().__init__()
         self.cams = cams
         self.data_dir = data_dir
         self.product = product
         self.judge = judge
+        self.limits = limits or QualityLimits()
 
     def run(self) -> None:
         """5면을 찍고 저장하고 AI 로 판정한 뒤 결과를 화면에 알린다."""
         frames, errors = self.cams.capture()
         stamp = time.strftime("%Y%m%d_%H%M%S")
         save_set(frames, self.data_dir, stamp)
-        ai = self.judge.judge(self.product, frames) if self.judge else {}
+        # 어둡거나 흐린 사진은 AI 에 넣지 않는다. (정상 제품도 NG 로 나오는 것을 막기 위해)
+        issues = check_all(frames, self.limits)
+        usable = {f: img for f, img in frames.items() if f not in issues}
+        ai = self.judge.judge(self.product, usable) if self.judge else {}
         # NG 인 면은 이상 위치를 겹친 사진도 같은 폴더에 남긴다. (나중에 왜 NG 였는지 볼 수 있게)
         for face, r in ai.items():
             if r.result == "NG" and r.anomaly_map is not None:
                 save_frame(make_overlay(frames[face], r.anomaly_map, r.threshold),
                            self.data_dir / stamp, f"{face}_heatmap.jpg")
-        self.done.emit(frames, errors, str(self.data_dir / stamp), ai)
+        self.done.emit(frames, errors, str(self.data_dir / stamp), ai, issues)
 
 
 class PreviewWorker(QObject):
@@ -101,13 +106,15 @@ class MainWindow(QMainWindow):
 
     def __init__(self, cams: CameraSet, data_dir: Path, products: list[str],
                  defect_types: list[str], db=None, judge: ProductJudge | None = None,
-                 preview: bool = True) -> None:
+                 preview: bool = True, limits: QualityLimits | None = None) -> None:
         super().__init__()
         self.setWindowTitle("단자대 외관 검사")
         self.resize(1480, 860)
         self.setStyleSheet(STYLE)
         self.cams, self.data_dir, self.db, self.judge = cams, data_dir, db, judge
         self.ai: dict = {}
+        self.issues: dict[str, str] = {}
+        self.limits = limits or QualityLimits()
         self.frames: dict = {}
         self.errors: dict[str, str] = {}
         self.folder: Path | None = None
@@ -256,10 +263,12 @@ class MainWindow(QMainWindow):
         """미리보기 영상을 카드에 보여 준다. (검사 결과를 보여 주는 동안에는 건드리지 않는다)"""
         if self.folder is not None or self._thread is not None:
             return
+        issues = check_all(frames, self.limits)
         for face, card in self.cards.items():
             if face in frames:
                 card.set_frame(frames[face])
                 card.set_connected(True)
+                card.set_quality(issues.get(face))   # 조명, 초점을 맞출 때 바로 보이도록
                 self.devices.set_state(face, True)
             else:
                 card.set_message(errors.get(face, "카메라 없음"))
@@ -309,7 +318,7 @@ class MainWindow(QMainWindow):
         self._t0 = time.perf_counter()
         self._thread = QThread()
         self._worker = CaptureWorker(
-            self.cams, self.data_dir, self.product.currentText().strip(), self.judge)
+            self.cams, self.data_dir, self.product.currentText().strip(), self.judge, self.limits)
         self._worker.moveToThread(self._thread)
         self._thread.started.connect(self._worker.run)
         self._worker.done.connect(self.on_captured)
@@ -320,9 +329,11 @@ class MainWindow(QMainWindow):
     def _on_thread_finished(self) -> None:
         self._thread = None
 
-    def on_captured(self, frames: dict, errors: dict, folder: str, ai: dict | None = None) -> None:
+    def on_captured(self, frames: dict, errors: dict, folder: str, ai: dict | None = None,
+                    issues: dict | None = None) -> None:
         """촬영이 끝나면 5면과 AI 결과를 보여 주고 사람의 판정을 기다린다."""
         self.errors, self.folder, self.ai = errors, Path(folder), ai or {}
+        self.issues = issues or {}
         self.frames = frames
         for face, card in self.cards.items():
             if face in frames:
@@ -333,17 +344,24 @@ class MainWindow(QMainWindow):
                 card.set_message(errors.get(face, "촬영 실패"))
                 card.set_connected(False, errors.get(face, ""))
                 self.devices.set_state(face, False)
-            if face in self.ai:
+            if face in self.issues:
+                card.set_quality(self.issues[face])
+            elif face in self.ai:
                 card.set_result(self.ai[face].result, self.ai[face].score)
             elif face in frames:
                 card.set_no_model()
         total = overall(self.ai)
-        if total is None:
+        if self.issues:
+            names = ", ".join(f"{FACE_NAMES[f]}({why})" for f, why in self.issues.items())
+            self.banner.show_state("busy", f"촬영 품질 확인 필요  ·  {names}")
+        elif total is None:
             self.banner.show_state("none", "AI 모델 없음  ·  사람이 판정하세요")
         else:
             self.banner.show_state(total.lower(), f"AI 판정  {total}")
         sec = time.perf_counter() - self._t0
         bad = f" / 실패: {', '.join(FACE_NAMES[f] for f in errors)}" if errors else ""
+        if self.issues:
+            bad += " / 품질 문제로 AI 판정에서 뺀 면: " + ", ".join(FACE_NAMES[f] for f in self.issues)
         self.status.setText(
             f"촬영·판정 {sec:.2f}초{bad}. {self.ai_summary()} 확인 후 OK 또는 NG를 눌러 기록하세요.")
         self._set_judge_enabled(True)
@@ -392,7 +410,8 @@ class MainWindow(QMainWindow):
             self.folder, self.product.currentText().strip(), result, types, self.errors,
             overall(self.ai), {f: round(r.score, 2) for f, r in self.ai.items()},
             {f: {"version": r.model_version, "threshold": round(r.threshold, 2)}
-             for f, r in self.ai.items()})
+             for f, r in self.ai.items()},
+            self.issues)
         note = ""
         if self.db is not None and not self.db.save(self.folder, read_record(self.folder)):
             note = " (DB 저장 실패: 파일에는 저장됨, 나중에 다시 올립니다)"
