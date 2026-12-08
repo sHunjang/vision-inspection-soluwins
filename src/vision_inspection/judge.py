@@ -15,6 +15,8 @@ import cv2
 import numpy as np
 import onnxruntime as ort
 
+from vision_inspection.preprocess import Preprocess, Roi
+
 log = logging.getLogger(__name__)
 
 INPUT_SIZE = 256  # 학습할 때와 같은 크기여야 한다
@@ -30,6 +32,8 @@ class FaceResult:
     threshold: float = 0.0
     anomaly_map: np.ndarray | None = None  # 픽셀별 이상 정도 (256x256). 모델에 없으면 None
     model_version: str = ""  # 판정에 쓴 모델 파일의 짧은 식별 코드
+    prepared: np.ndarray | None = None  # 위치 보정을 한 전체 사진 (보정을 안 쓰면 None)
+    roi: Roi | None = None              # 검사 영역 (안 쓰면 None). 이상 위치 지도는 이 영역 안의 것이다
 
 
 def model_version(model_path: Path) -> str:
@@ -59,17 +63,25 @@ class FaceJudge:
             raise FileNotFoundError(f"임계값 파일이 없습니다: {th}")
         self.threshold = float(json.loads(th.read_text(encoding="utf-8"))["threshold"])
         self.version = model_version(model)
+        self.pre = Preprocess.load(model_dir)  # 학습 때 정한 위치 보정, 검사 영역 (없으면 None)
         self.input_name = self.session.get_inputs()[0].name
         self.output_names = [o.name for o in self.session.get_outputs()]
 
-    def run(self, frame_bgr: np.ndarray) -> tuple[float, np.ndarray | None]:
-        """사진 한 장의 (이상 점수, 이상 위치 지도)를 돌려준다. 지도가 없는 모델이면 None."""
+    def run(self, frame_bgr: np.ndarray) -> tuple[float, np.ndarray | None, np.ndarray | None]:
+        """사진 한 장의 (이상 점수, 이상 위치 지도, 위치 보정한 전체 사진)을 돌려준다.
+
+        지도가 없는 모델이면 지도는 None, 위치 보정을 안 쓰면 세 번째 값은 None.
+        """
+        prepared = None
+        if self.pre is not None:
+            full, frame_bgr = self.pre.apply(frame_bgr)
+            prepared = full if self.pre.reference is not None else None
         rgb = cv2.cvtColor(cv2.resize(frame_bgr, (INPUT_SIZE, INPUT_SIZE)), cv2.COLOR_BGR2RGB)
         x = (rgb.astype(np.float32) / 255.0).transpose(2, 0, 1)[None]
         out = dict(zip(self.output_names, self.session.run(None, {self.input_name: x}),
                        strict=True))
         amap = out.get("anomaly_map")
-        return float(out["pred_score"][0, 0]), (amap[0, 0] if amap is not None else None)
+        return float(out["pred_score"][0, 0]), (amap[0, 0] if amap is not None else None), prepared
 
     def score(self, frame_bgr: np.ndarray) -> float:
         """사진 한 장의 이상 점수를 돌려준다."""
@@ -78,9 +90,10 @@ class FaceJudge:
     def judge(self, frame_bgr: np.ndarray) -> FaceResult:
         """점수를 임계값과 비교해 OK/NG 를 정한다."""
         t0 = time.perf_counter()
-        s, amap = self.run(frame_bgr)
+        s, amap, prepared = self.run(frame_bgr)
         return FaceResult(s, "NG" if s >= self.threshold else "OK",
-                          time.perf_counter() - t0, self.threshold, amap, self.version)
+                          time.perf_counter() - t0, self.threshold, amap, self.version, prepared,
+                          self.pre.roi if self.pre is not None else None)
 
 
 class ProductJudge:
