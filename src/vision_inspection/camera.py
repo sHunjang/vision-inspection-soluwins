@@ -7,6 +7,8 @@ import time
 import cv2
 import numpy as np
 
+from vision_inspection.industrial_camera import Usb3VisionCapture, is_industrial
+
 log = logging.getLogger(__name__)
 
 
@@ -15,8 +17,12 @@ class CameraError(Exception):
 
 
 def open_camera(source: int | str) -> cv2.VideoCapture:
-    """source로 카메라를 연다. 숫자=USB 번호, 문자열=RTSP 주소 또는 영상 파일."""
-    cap = cv2.VideoCapture(source)
+    """source로 카메라를 연다. 숫자=USB 웹캠 번호, "usb3v:0"=산업용 USB3 카메라,
+    그 밖의 문자열=RTSP 주소 또는 영상 파일."""
+    if is_industrial(source):
+        cap = Usb3VisionCapture(source)
+    else:
+        cap = cv2.VideoCapture(source)
     if not cap.isOpened():
         log.error("카메라를 열 수 없습니다: %s", _hide_password(source))
         raise CameraError("카메라를 열 수 없습니다")
