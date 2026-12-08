@@ -11,6 +11,7 @@ from PySide6.QtWidgets import (
     QCheckBox,
     QComboBox,
     QDateEdit,
+    QFileDialog,
     QHBoxLayout,
     QHeaderView,
     QLabel,
@@ -23,7 +24,13 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
-from vision_inspection.history import MAX_ROWS, face_images, load_history
+from vision_inspection.history import (
+    MAX_ROWS,
+    defect_stats,
+    export_csv,
+    face_images,
+    load_history,
+)
 from vision_inspection.multi_camera import FACES
 from vision_inspection.widgets import FACE_NAMES, GREEN, RED, Card
 
@@ -51,6 +58,10 @@ class HistoryTab(QWidget):
         self.mismatch = QCheckBox("AI와 다른 것만")
         self.search_btn = QPushButton("조회")
         self.search_btn.setObjectName("start")
+        self.csv_btn = QPushButton("CSV 저장")
+        self.csv_btn.setToolTip("지금 목록에 나온 기록을 엑셀에서 열 수 있는 CSV 파일로 저장합니다")
+        self.stats = QLabel("")
+        self.stats.setObjectName("muted")
         self.count = QLabel("")
         self.count.setObjectName("muted")
 
@@ -66,6 +77,7 @@ class HistoryTab(QWidget):
         bl.addWidget(self.mismatch)
         bl.addStretch(1)
         bl.addWidget(self.count)
+        bl.addWidget(self.csv_btn)
         bl.addWidget(self.search_btn)
 
         self.table = QTableWidget(0, len(HEADERS))
@@ -104,10 +116,12 @@ class HistoryTab(QWidget):
         lay.setContentsMargins(14, 10, 14, 14)
         lay.setSpacing(10)
         lay.addWidget(bar)
+        lay.addWidget(self.stats)
         lay.addWidget(self.table, 3)
         lay.addWidget(detail, 2)
 
         self.search_btn.clicked.connect(self.refresh)
+        self.csv_btn.clicked.connect(self.save_csv)
         self.table.itemSelectionChanged.connect(self.show_selected)
 
     def refresh(self) -> None:
@@ -139,6 +153,9 @@ class HistoryTab(QWidget):
                 self.table.setItem(i, c, item)
         more = f" (최근 {MAX_ROWS}건까지만 표시)" if len(rows) >= MAX_ROWS else ""
         self.count.setText(f"{len(rows)}건{more}")
+        top = defect_stats(rows)[:6]
+        self.stats.setText("불량 유형  " + "   ·   ".join(f"{k} {n}건" for k, n in top)
+                           if top else "")
         self.table.setCurrentCell(-1, -1)  # 일단 아무것도 선택하지 않은 상태로 만든다
         self.table.clearSelection()
         for i, r in enumerate(rows):
@@ -147,6 +164,21 @@ class HistoryTab(QWidget):
                 break
         self.table.blockSignals(False)
         self.show_selected()
+
+    def export_to(self, path: Path) -> int:
+        """지금 목록의 기록을 path 에 CSV 로 저장한다. 저장한 건수를 돌려준다."""
+        return export_csv(self.rows, path)
+
+    def save_csv(self) -> None:
+        """CSV 저장 버튼: 저장할 위치를 물어보고 저장한다."""
+        if not self.rows:
+            self.count.setText("저장할 기록이 없습니다")
+            return
+        name = f"검사이력_{date.today():%Y%m%d}.csv"
+        path, _ = QFileDialog.getSaveFileName(self, "CSV로 저장", name, "CSV 파일 (*.csv)")
+        if path:
+            n = self.export_to(Path(path))
+            self.count.setText(f"{n}건을 CSV로 저장했습니다")
 
     def _selected_folder(self) -> Path | None:
         """지금 선택된 기록의 폴더. 선택이 없으면 None."""
