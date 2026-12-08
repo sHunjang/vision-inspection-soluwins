@@ -4,6 +4,7 @@
 """
 from __future__ import annotations
 
+import hashlib
 import json
 import logging
 import time
@@ -28,6 +29,21 @@ class FaceResult:
     seconds: float
     threshold: float = 0.0
     anomaly_map: np.ndarray | None = None  # 픽셀별 이상 정도 (256x256). 모델에 없으면 None
+    model_version: str = ""  # 판정에 쓴 모델 파일의 짧은 식별 코드
+
+
+def model_version(model_path: Path) -> str:
+    """모델 파일의 짧은 식별 코드(8자리)를 만든다. 파일이 바뀌면 코드도 바뀐다.
+
+    큰 파일을 통째로 읽지 않도록 크기와 앞뒤 1MB 만 본다.
+    """
+    size = model_path.stat().st_size
+    h = hashlib.blake2b(str(size).encode(), digest_size=8)
+    with model_path.open("rb") as f:
+        h.update(f.read(1_000_000))
+        f.seek(max(size - 1_000_000, 0))
+        h.update(f.read(1_000_000))
+    return h.hexdigest()[:8]
 
 
 class FaceJudge:
@@ -42,6 +58,7 @@ class FaceJudge:
         if not th.exists():
             raise FileNotFoundError(f"임계값 파일이 없습니다: {th}")
         self.threshold = float(json.loads(th.read_text(encoding="utf-8"))["threshold"])
+        self.version = model_version(model)
         self.input_name = self.session.get_inputs()[0].name
         self.output_names = [o.name for o in self.session.get_outputs()]
 
@@ -63,7 +80,7 @@ class FaceJudge:
         t0 = time.perf_counter()
         s, amap = self.run(frame_bgr)
         return FaceResult(s, "NG" if s >= self.threshold else "OK",
-                          time.perf_counter() - t0, self.threshold, amap)
+                          time.perf_counter() - t0, self.threshold, amap, self.version)
 
 
 class ProductJudge:

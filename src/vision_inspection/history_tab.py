@@ -209,5 +209,8 @@ class HistoryTab(QWidget):
             label.setPixmap(pix.scaled(label.size(), Qt.AspectRatioMode.KeepAspectRatio,
                                        Qt.TransformationMode.SmoothTransformation))
             score = r["scores"].get(face)
-            label.setToolTip(f"{FACE_NAMES[face]}" + (f" · 점수 {score:.0f}" if score else "")
-                             + (" · 이상 위치 표시" if heat else ""))
+            model = r["models"].get(face, {})
+            label.setToolTip(
+                f"{FACE_NAMES[face]}" + (f" · 점수 {score:.0f}" if score else "")
+                + (f" (임계값 {model['threshold']:.0f}, 모델 {model['version']})" if model else "")
+                + (" · 이상 위치 표시" if heat else ""))

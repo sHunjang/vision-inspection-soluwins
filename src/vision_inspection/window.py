@@ -26,6 +26,7 @@ from vision_inspection.camera import save_frame
 from vision_inspection.heatmap import make_overlay
 from vision_inspection.history_tab import HistoryTab
 from vision_inspection.judge import FaceResult, ProductJudge, overall
+from vision_inspection.model_tab import ModelTab
 from vision_inspection.multi_camera import FACES, CameraSet, save_set
 from vision_inspection.records import month_summary, read_record, today_summary, write_record
 from vision_inspection.widgets import (
@@ -207,9 +208,11 @@ class MainWindow(QMainWindow):
         inspection_page.setObjectName("root")
         inspection_page.setLayout(root)
         self.history_tab = HistoryTab(data_dir)
+        self.model_tab = ModelTab(judge.models_dir if judge is not None else None)
         self.tabs = QTabWidget()
         self.tabs.addTab(inspection_page, "검사")
         self.tabs.addTab(self.history_tab, "이력 조회")
+        self.tabs.addTab(self.model_tab, "모델")
         self.tabs.currentChanged.connect(self._on_tab_changed)
         wrapper = QWidget()
         wrapper.setObjectName("root")
@@ -232,10 +235,10 @@ class MainWindow(QMainWindow):
             self.start_preview()
 
     def _on_tab_changed(self, index: int) -> None:
-        """이력 탭을 열 때마다 최신 기록으로 새로 조회한다."""
-        if index == 1:
-            self._pause_preview(True)  # 이력을 보는 동안은 카메라 미리보기를 쉰다
-            self.history_tab.refresh()
+        """이력·모델 탭을 열 때마다 최신 내용으로 새로 읽는다."""
+        if index != 0:
+            self._pause_preview(True)  # 검사 화면이 아닐 때는 카메라 미리보기를 쉰다
+            (self.history_tab if index == 1 else self.model_tab).refresh()
         elif self.folder is None and self._thread is None:
             self._pause_preview(False)
 
@@ -387,7 +390,9 @@ class MainWindow(QMainWindow):
             return
         write_record(
             self.folder, self.product.currentText().strip(), result, types, self.errors,
-            overall(self.ai), {f: round(r.score, 2) for f, r in self.ai.items()})
+            overall(self.ai), {f: round(r.score, 2) for f, r in self.ai.items()},
+            {f: {"version": r.model_version, "threshold": round(r.threshold, 2)}
+             for f, r in self.ai.items()})
         note = ""
         if self.db is not None and not self.db.save(self.folder, read_record(self.folder)):
             note = " (DB 저장 실패: 파일에는 저장됨, 나중에 다시 올립니다)"
