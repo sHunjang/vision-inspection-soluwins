@@ -113,3 +113,41 @@ def test_history_tab_keeps_selection_after_search(tmp_path):
     tab.product.setText("제품b")   # 다시 포함되어도 풀렸던 선택은 되살리지 않는다
     tab.refresh()
     assert tab.table.rowCount() == 1 and not tab.table.selectedItems()
+
+
+def test_export_csv_and_stats(tmp_path):
+    from vision_inspection.history import defect_stats, export_csv
+
+    cap = tmp_path / "cap"
+    write_record(cap / "20260101_090000", "제품A", "NG", ["납땜 이상", "기판 이상"], {}, "NG")
+    write_record(cap / "20260101_100000", "제품A", "NG", ["납땜 이상"], {"back": "x"}, "OK")
+    write_record(cap / "20260101_110000", "제품B", "OK", [], {}, "OK")
+    rows = load_history(cap, date(2026, 1, 1), date(2026, 1, 1))
+    out = tmp_path / "out.csv"
+    assert export_csv(rows, out) == 3
+    raw = out.read_bytes()
+    assert raw.startswith(b"\xef\xbb\xbf")             # 엑셀용 BOM
+    text = raw.decode("utf-8-sig")
+    assert "검사 시각" in text and "납땜 이상; 기판 이상" in text
+    assert defect_stats(rows) == [("납땜 이상", 2), ("기판 이상", 1)]
+
+
+def test_tab_shows_stats_and_exports(tmp_path):
+    import os
+
+    os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
+    from PySide6.QtCore import QDate
+    from PySide6.QtWidgets import QApplication
+
+    from vision_inspection.history_tab import HistoryTab
+
+    QApplication.instance() or QApplication([])
+    cap = tmp_path / "cap"
+    today = date.today().strftime("%Y%m%d")
+    write_record(cap / f"{today}_090000", "제품A", "NG", ["납땜 이상"], {}, "NG")
+    write_record(cap / f"{today}_100000", "제품A", "NG", ["납땜 이상"], {}, "NG")
+    tab = HistoryTab(cap)
+    tab.end.setDate(QDate.currentDate())
+    tab.refresh()
+    assert "납땜 이상 2건" in tab.stats.text()
+    assert tab.export_to(tmp_path / "x.csv") == 2

@@ -71,3 +71,36 @@ def face_images(folder: Path, faces: tuple[str, ...]) -> dict[str, tuple[Path, b
         elif plain.exists():
             out[face] = (plain, False)
     return out
+
+
+CSV_HEADERS = ["검사 시각", "제품", "AI 결과", "사람 결과", "AI와 다름", "불량 유형",
+               "카메라 오류", "사진 폴더"]
+
+
+def export_csv(rows: list[dict], path: Path) -> int:
+    """조회한 기록을 CSV 로 저장하고 저장한 건수를 돌려준다.
+
+    엑셀에서 한글이 깨지지 않도록 utf-8-sig(BOM 있는 UTF-8)로 쓴다.
+    """
+    import csv
+
+    with path.open("w", newline="", encoding="utf-8-sig") as f:
+        w = csv.writer(f)
+        w.writerow(CSV_HEADERS)
+        for r in rows:
+            diff = "예" if r["ai"] and r["ai"] != r["human"] else ""
+            w.writerow([r["time"], r["product"], r["ai"] or "", r["human"] or "", diff,
+                        "; ".join(r["defects"]), "; ".join(r["errors"]), str(r["folder"])])
+    log.info("CSV 저장: %s (%d건)", path, len(rows))
+    return len(rows)
+
+
+def defect_stats(rows: list[dict]) -> list[tuple[str, int]]:
+    """불량 유형별 건수를 많은 순서로 돌려준다. (사람이 NG 로 확인한 기록만 센다)"""
+    from collections import Counter
+
+    count: Counter = Counter()
+    for r in rows:
+        if r["human"] == "NG":
+            count.update(r["defects"] or ["미분류"])
+    return count.most_common()
