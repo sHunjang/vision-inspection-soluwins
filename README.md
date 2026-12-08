@@ -173,6 +173,10 @@ python scripts\setup_db.py
 python scripts\run_app.py
 ```
 
+### 화면에서 카메라 고르기
+
+왼쪽 사이드바의 **카메라 설정** 버튼을 누르면 이 PC에 연결된 카메라(산업용 USB3 카메라, USB 웹캠)를 찾아 면마다 고를 수 있습니다. 목록에 없는 IP 카메라(RTSP 주소)나 영상 파일은 칸에 직접 입력하고, 안 쓰는 면은 `(사용 안 함)`으로 둡니다. **저장**을 누르면 설정 파일(`config.local.yaml`)의 `cameras`가 바뀌고 바로 다시 연결합니다. 설정 파일을 직접 고칠 필요가 없지만, 저장하면 파일 안의 주석은 사라집니다. 산업용 카메라는 시리얼 번호로 저장되어 연결 순서가 바뀌어도 같은 면에 쓰입니다.
+
 ### 산업용 USB3 카메라 (Blackfly S 등) 쓰기
 
 FLIR/Teledyne Blackfly S 같은 **USB3 Vision 카메라는 웹캠이 아니라서** `0`, `1` 같은 번호로는 열리지 않습니다. 설정에 `"usb3v:..."`로 적습니다.
@@ -312,6 +316,9 @@ vision-inspection/
 │  ├─ quality.py                사진 밝기·초점 검사
 │  ├─ preprocess.py             검사 영역 자르기, 위치 보정
 │  ├─ slots.py                  번호 스티커 칸 비교
+│  ├─ camera_scan.py            연결된 카메라 찾기
+│  ├─ camera_dialog.py          면별 카메라 고르는 창
+│  ├─ industrial_camera.py      산업용 USB3 카메라 읽기
 │  ├─ logs.py                   로그를 화면과 파일에 남기기
 │  └─ config.py                 설정 읽기
 └─ tests/                     pytest 테스트

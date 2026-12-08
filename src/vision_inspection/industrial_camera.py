@@ -87,12 +87,16 @@ class Usb3VisionCapture:
                 index = next(i for i, d in enumerate(infos) if d.serial_number == key)
             self._ia = h.create(index)
             node = self._ia.remote_device.node_map
-            if "BGR8" in node.PixelFormat.symbolics:  # 카메라가 색 변환까지 해 주면 그것을 쓴다
-                node.PixelFormat.value = "BGR8"
+            try:
+                if "BGR8" in node.PixelFormat.symbolics:  # 카메라가 색 변환까지 해 주면 그것을 쓴다
+                    node.PixelFormat.value = "BGR8"
+            except Exception as e:  # noqa: BLE001  (다른 프로그램이 쓰는 중이면 못 바꾼다)
+                log.warning("픽셀 형식을 바꾸지 못했습니다(그대로 사용): %s", e)
             self._ia.start()
             log.info("산업용 카메라 연결: %s (%s)", infos[index].model, infos[index].serial_number)
         except Exception as e:  # noqa: BLE001  (목록에 없음, SDK 없음 등 모두 '열 수 없음')
-            log.error("산업용 카메라를 열 수 없습니다: %s (%s)", source, e)
+            log.error("산업용 카메라를 열 수 없습니다: %s (%s) - SpinView 나 다른 검사 프로그램이 "
+                      "카메라를 쓰고 있는지 확인하세요", source, e)
             self.release()
 
     def isOpened(self) -> bool:

@@ -41,6 +41,7 @@ def main() -> None:
         db,
         ProductJudge(models),
         limits=QualityLimits.from_config(cfg.get("quality")),
+        config_path=config_path,
     )
     win.show()
     code = app.exec()

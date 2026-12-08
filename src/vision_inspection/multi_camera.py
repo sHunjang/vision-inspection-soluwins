@@ -61,9 +61,20 @@ class CameraSet:
 
     def close(self) -> None:
         """모든 카메라를 닫는다."""
-        for cap in self.caps.values():
-            cap.release()
-        self.caps.clear()
+        with self._lock:
+            for cap in self.caps.values():
+                cap.release()
+            self.caps.clear()
+
+    def set_sources(self, sources: dict[str, int | str]) -> None:
+        """카메라 설정을 바꾸고 모두 다시 연다. (화면에서 카메라를 다시 고른 뒤 사용)"""
+        with self._lock:
+            for cap in self.caps.values():
+                cap.release()
+            self.caps.clear()
+            self.sources = dict(sources)
+            for face in self.sources:
+                self.reconnect(face)
 
 
 def save_set(frames: dict[str, np.ndarray], folder: Path, stamp: str) -> list[Path]:
