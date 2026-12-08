@@ -39,6 +39,7 @@ def main() -> None:
         "--name", NAME, "--windowed", "--onedir",
         "--paths", str(ROOT / "src"),
         "--collect-submodules", "vision_inspection",
+        "--collect-all", "harvesters", "--collect-all", "genicam",  # 산업용 카메라(함수 안에서 불러와 자동 감지 안 됨)
         "--distpath", str(ROOT / "dist"),
         "--workpath", str(ROOT / "build"),
         "--specpath", str(ROOT / "build"),
