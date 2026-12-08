@@ -208,7 +208,7 @@ class MainWindow(QMainWindow):
         inspection_page.setObjectName("root")
         inspection_page.setLayout(root)
         self.history_tab = HistoryTab(data_dir)
-        self.model_tab = ModelTab(judge.models_dir if judge is not None else None)
+        self.model_tab = ModelTab(judge.models_dir if judge is not None else None, data_dir, judge)
         self.tabs = QTabWidget()
         self.tabs.addTab(inspection_page, "검사")
         self.tabs.addTab(self.history_tab, "이력 조회")

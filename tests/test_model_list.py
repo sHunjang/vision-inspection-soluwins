@@ -40,3 +40,37 @@ def test_judge_result_carries_version_and_record_keeps_it(tmp_path):
     rec = read_record(tmp_path / "rec")
     assert rec["ai_models"]["front"]["version"] == r.model_version
     assert json.dumps(rec)  # 저장 형식이 json 으로 직렬화 가능
+
+
+def test_model_tab_analyze_and_apply(tmp_path):
+    import os
+
+    os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
+    from datetime import datetime
+
+    from PySide6.QtWidgets import QApplication
+
+    from vision_inspection.model_tab import ModelTab
+
+    app = QApplication.instance() or QApplication([])
+    models, cap = tmp_path / "m", tmp_path / "cap"
+    make_model(models / "A" / "front", threshold=100.0)
+    day = datetime.now().strftime("%Y%m%d")
+    for i, (human, score) in enumerate([("OK", 90), ("OK", 110), ("NG", 130), ("NG", 95)]):
+        write_record(cap / f"{day}_09{i:02d}00", "A", human, ["납땜 이상"] if human == "NG" else [],
+                     {}, "NG" if score >= 100 else "OK", {"front": score},
+                     {"front": {"version": "x", "threshold": 100.0}})
+    judge = ProductJudge(models)
+    tab = ModelTab(models, cap, judge)
+    tab.refresh()
+    assert tab.tune_product.currentText() == "A"
+    tab.analyze()
+    assert tab.tune_table.rowCount() == 11 and "4건" in tab.tune_info.text()
+    best = next(i for i in range(11) if "추천" in tab.tune_table.item(i, 4).text())
+    assert tab.tune_table.item(best, 0).text() == "x 0.9"
+    tab.tune_table.selectRow(best)
+    app.processEvents()
+    assert tab.apply_btn.isEnabled()
+    assert tab.apply_selected(confirm=False) == 1
+    th = json.loads((models / "A" / "front" / "threshold.json").read_text())["threshold"]
+    assert abs(th - 90.0) < 1e-9
