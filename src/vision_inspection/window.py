@@ -391,7 +391,10 @@ class MainWindow(QMainWindow):
             return "AI 모델 없음(사람이 판정)."
         parts = ", ".join(
             f"{FACE_NAMES[f]} {r.result} {r.score:.0f}" for f, r in self.ai.items())
-        return f"AI 판정 {total} ({parts})."
+        slots = ", ".join(f"{FACE_NAMES[f]} {s.label}" for f, r in self.ai.items()
+                          for s in r.slot_failures or [])
+        extra = f" 번호 스티커 의심: {slots}." if slots else ""
+        return f"AI 판정 {total} ({parts}).{extra}"
 
     def _differs(self, human: str) -> str:
         """AI 와 사람의 판정이 다르면 알려 준다."""
@@ -409,7 +412,8 @@ class MainWindow(QMainWindow):
         write_record(
             self.folder, self.product.currentText().strip(), result, types, self.errors,
             overall(self.ai), {f: round(r.score, 2) for f, r in self.ai.items()},
-            {f: {"version": r.model_version, "threshold": round(r.threshold, 2)}
+            {f: {"version": r.model_version, "threshold": round(r.threshold, 2),
+                 **({"slot_ng": [s.label for s in r.slot_failures]} if r.slot_failures else {})}
              for f, r in self.ai.items()},
             self.issues)
         note = ""
