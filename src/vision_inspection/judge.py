@@ -90,6 +90,10 @@ class ProductJudge:
         self.models_dir = models_dir
         self._cache: dict[tuple[str, str], FaceJudge | None] = {}
 
+    def reload(self) -> None:
+        """읽어 둔 모델과 임계값을 버리고 다음 판정 때 파일에서 다시 읽게 한다. (임계값을 바꾼 뒤 사용)"""
+        self._cache.clear()
+
     def _get(self, product: str, face: str) -> FaceJudge | None:
         key = (product, face)
         if key not in self._cache:
