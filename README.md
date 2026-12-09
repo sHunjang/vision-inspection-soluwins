@@ -246,7 +246,7 @@ python scripts\build_exe.py
 
 결과는 `dist\vision-inspection\` 폴더입니다. 이 폴더를 현장 PC에 통째로 복사하면 됩니다.
 
-- 실행 파일은 `vision-inspection.exe` 입니다. 설정은 exe와 같은 폴더의 `configs\config.local.yaml` 입니다. (`config.example.yaml`을 복사해서 채웁니다)
+- 실행 파일은 `vision-inspection.exe` 입니다. 설정은 exe와 같은 폴더의 `configs\config.local.yaml` 입니다. (`config.example.yaml`을 복사해서 채웁니다) 다시 빌드해도 기존 `config.local.yaml`은 그대로 유지됩니다.
 - 설정 안의 `../vision-data`, `../vision-models`, `../vision-logs` 는 exe 폴더 기준이라, exe 폴더와 같은 위치(옆)에 만들어집니다.
 - 모델은 개발 PC의 `vision-models` 폴더를 exe 폴더 옆에 복사하면 됩니다.
 - 시험: `vision-inspection.exe configs\config.sample.local.yaml` 처럼 설정 파일을 뒤에 붙이면 그 설정으로 실행합니다.
@@ -306,6 +306,7 @@ vision-inspection/
 │  ├─ camera.py                 카메라 1대: 최신 프레임 읽기, 저장
 │  ├─ multi_camera.py           5면 동시 촬영, 장애 대응
 │  ├─ window.py                 검사 화면 (화면만 다룸)
+│  ├─ workers.py                촬영·미리보기 작업자 (별도 스레드)
 │  ├─ history.py                지난 기록 찾기
 │  ├─ history_tab.py            이력 조회 탭
 │  ├─ records.py                result.json 기록

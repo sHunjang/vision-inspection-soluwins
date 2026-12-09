@@ -45,9 +45,15 @@ def main() -> None:
         "--specpath", str(ROOT / "build"),
         str(ROOT / "scripts" / "run_app.py"),
     ]
+    # 다시 빌드하면 dist 폴더가 지워지므로, 이미 써 둔 설정(카메라, DB 접속)을 미리 읽어 둔다
+    local_cfg = DIST / "configs" / "config.local.yaml"
+    saved = local_cfg.read_bytes() if local_cfg.exists() else None
     subprocess.run(cmd, check=True)
     fix_openssl()
     (DIST / "configs").mkdir(exist_ok=True)
+    if saved is not None:
+        local_cfg.write_bytes(saved)
+        print("기존 config.local.yaml 을 그대로 유지했습니다")
     shutil.copy2(ROOT / "configs" / "config.example.yaml", DIST / "configs" / "config.example.yaml")
     print(f"완료: {DIST}")
 

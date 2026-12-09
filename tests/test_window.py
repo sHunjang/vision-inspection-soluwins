@@ -67,7 +67,7 @@ def test_ai_result_is_recorded_and_disagreement_noted(win, tmp_path):
 
 def test_worker_runs_judge_after_capture(win, tmp_path):
     from vision_inspection.judge import FaceResult
-    from vision_inspection.window import CaptureWorker
+    from vision_inspection.workers import CaptureWorker
 
     class FakeJudge:
         def judge(self, product, frames):
@@ -84,7 +84,7 @@ def test_worker_runs_judge_after_capture(win, tmp_path):
 
 
 def test_bad_quality_faces_are_not_sent_to_ai(win, tmp_path):
-    from vision_inspection.window import CaptureWorker
+    from vision_inspection.workers import CaptureWorker
 
     seen = []
 
