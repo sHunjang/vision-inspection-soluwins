@@ -129,3 +129,10 @@ def test_heatmap_toggle_changes_ng_face_only(win, tmp_path):
     assert np.array_equal(w._frame_to_show("back"), frame)  # OK 면은 그대로
     w.heat_toggle.setChecked(False)
     assert np.array_equal(w._frame_to_show("front"), frame)  # 끄면 원래 사진
+
+
+def test_help_tab_exists(tmp_path):
+    from vision_inspection.help_tab import HelpTab
+
+    help_tab = HelpTab()
+    assert "검사 시작" in help_tab.view.toPlainText()

@@ -29,6 +29,7 @@ from vision_inspection.camera_dialog import CameraDialog
 from vision_inspection.camera_scan import list_cameras
 from vision_inspection.config import save_cameras
 from vision_inspection.heatmap import overlay_result
+from vision_inspection.help_tab import HelpTab
 from vision_inspection.history_tab import HistoryTab
 from vision_inspection.judge import FaceResult, ProductJudge, overall
 from vision_inspection.model_tab import ModelTab
@@ -245,6 +246,7 @@ class MainWindow(QMainWindow):
         self.tabs.addTab(inspection_page, "검사")
         self.tabs.addTab(self.history_tab, "이력 조회")
         self.tabs.addTab(self.model_tab, "모델")
+        self.tabs.addTab(HelpTab(), "사용법")
         self.tabs.currentChanged.connect(self._on_tab_changed)
         wrapper = QWidget()
         wrapper.setObjectName("root")
