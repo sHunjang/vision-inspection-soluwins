@@ -76,6 +76,10 @@ python scripts\set_slots.py 제품A front   # 정상 사진 위에 스티커 줄
 - 검사할 때는 문제가 있는 면을 **AI 판정에서 빼고** 위쪽 배너에 `촬영 품질 확인 필요`를 띄웁니다. 사람은 그대로 OK/NG를 기록할 수 있고, 어떤 면이 품질 문제였는지는 `result.json`의 `quality_issues`에 남습니다.
 - 기준값은 카메라와 조명마다 다르므로 `configs/config.local.yaml`의 `quality` 항목에서 조정합니다. (`dark` 40, `bright` 220, `blur` 30이 기본값입니다.) 기본값은 샘플 사진으로 잡은 값이라, 실제 카메라가 오면 미리보기를 보며 다시 맞춰야 합니다.
 
+### 사용법 탭
+
+검사 화면 맨 오른쪽 **사용법** 탭에 검사 순서, 화면 설명, 카메라 고르기, 자주 겪는 문제, 단축키가 정리되어 있습니다. 현장 작업자가 이 문서를 보지 않고도 프로그램 안에서 확인할 수 있게 한 것입니다. 내용은 `src/vision_inspection/help_tab.py`에 있고, 기능이 바뀌면 함께 고칩니다.
+
 ### 이력 조회 탭
 
 화면 위쪽의 `이력 조회` 탭에서 지난 검사를 찾아 볼 수 있습니다.
@@ -316,6 +320,7 @@ vision-inspection/
 │  ├─ quality.py                사진 밝기·초점 검사
 │  ├─ preprocess.py             검사 영역 자르기, 위치 보정
 │  ├─ slots.py                  번호 스티커 칸 비교
+│  ├─ help_tab.py               사용법 탭
 │  ├─ camera_scan.py            연결된 카메라 찾기
 │  ├─ camera_dialog.py          면별 카메라 고르는 창
 │  ├─ industrial_camera.py      산업용 USB3 카메라 읽기
