@@ -68,3 +68,11 @@ def test_old_products_are_dropped_from_memory(tmp_path):
     pj.judge(names[-MAX_PRODUCTS], img)  # 다시 쓰면 가장 최근으로 올라가 밀려나지 않는다
     pj.judge("NEW", img)
     assert names[-MAX_PRODUCTS] in {k[0] for k in pj._cache}
+
+
+def test_preload_loads_only_existing_faces(tmp_path):
+    """미리 읽기는 모델 폴더가 있는 면만 읽고, 읽은 모델은 캐시에 남는다."""
+    make_model(tmp_path / "A" / "front")
+    pj = ProductJudge(tmp_path)
+    assert pj.preload("A", ("front", "back")) == 1
+    assert ("A", "front") in pj._cache and ("A", "back") not in pj._cache

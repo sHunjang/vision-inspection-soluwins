@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import logging
+import threading
 import time
 from pathlib import Path
 
@@ -182,6 +183,7 @@ class MainWindow(QMainWindow):
         wl.addWidget(self.tabs)
         self.setCentralWidget(wrapper)
 
+        self.product.currentIndexChanged.connect(self._preload_models)
         self.start_btn.clicked.connect(self.start_inspection)
         self.heat_toggle.toggled.connect(lambda _: self._show_result_frames())
         self.camera_btn.clicked.connect(self.choose_cameras)
@@ -195,6 +197,13 @@ class MainWindow(QMainWindow):
         self.refresh_stats()
         if preview:
             self.start_preview()
+
+    def _preload_models(self, index: int) -> None:
+        """목록에서 제품을 고르면 그 제품의 모델을 배경에서 미리 읽는다. (첫 검사가 느려지지 않게)"""
+        name = self.product.currentText().strip()
+        if self.judge is None or index < 0 or not name:
+            return
+        threading.Thread(target=self.judge.preload, args=(name, FACES), daemon=True).start()
 
     def _on_tab_changed(self, index: int) -> None:
         """이력·모델 탭을 열 때마다 최신 내용으로 새로 읽는다."""

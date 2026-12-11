@@ -136,3 +136,25 @@ def test_help_tab_exists(tmp_path):
 
     help_tab = HelpTab()
     assert "검사 시작" in help_tab.view.toPlainText()
+
+
+def test_choosing_product_preloads_its_models(win):
+    """목록에서 제품을 고르면 그 제품의 5면 모델 미리 읽기가 시작된다."""
+    import threading
+
+    _app, w = win
+    called = threading.Event()
+    seen = {}
+
+    class SpyJudge:
+        models_dir = None
+
+        def preload(self, product, faces):
+            seen["args"] = (product, faces)
+            called.set()
+
+    w.judge = SpyJudge()
+    w.product.setCurrentIndex(-1)
+    w.product.setCurrentIndex(0)
+    assert called.wait(3)
+    assert seen["args"] == ("제품A", FACES)
