@@ -7,6 +7,7 @@ from __future__ import annotations
 import hashlib
 import json
 import logging
+import threading
 import time
 from dataclasses import dataclass
 from pathlib import Path
@@ -116,6 +117,7 @@ class ProductJudge:
         self.models_dir = models_dir
         self._cache: dict[tuple[str, str], FaceJudge | None] = {}
         self._recent: list[str] = []  # 오래 안 쓴 제품이 앞에 온다
+        self._lock = threading.Lock()  # 미리 읽기(다른 스레드)와 판정이 같은 모델을 두 번 읽지 않게
 
     def _touch(self, product: str) -> None:
         """product 를 가장 최근에 쓴 것으로 적고, 넘치는 오래된 제품의 모델은 메모리에서 버린다."""
@@ -135,19 +137,35 @@ class ProductJudge:
 
     def _get(self, product: str, face: str) -> FaceJudge | None:
         key = (product, face)
-        if key not in self._cache:
-            folder = self.models_dir / product / face
-            try:
-                self._cache[key] = FaceJudge(folder)
-            except (FileNotFoundError, OSError, ValueError):
-                log.warning("모델 없음(또는 읽기 실패): %s", folder)
-                self._cache[key] = None
-        return self._cache[key]
+        with self._lock:
+            if key not in self._cache:
+                folder = self.models_dir / product / face
+                try:
+                    self._cache[key] = FaceJudge(folder)
+                except (FileNotFoundError, OSError, ValueError):
+                    log.warning("모델 없음(또는 읽기 실패): %s", folder)
+                    self._cache[key] = None
+            return self._cache[key]
+
+    def preload(self, product: str, faces: tuple[str, ...]) -> int:
+        """제품의 모델을 미리 읽어 둔다. (첫 검사가 느려지지 않게) 읽은 모델 수를 돌려준다.
+
+        모델 폴더가 없는 면은 건너뛴다. 시간이 걸리므로 화면과 다른 스레드에서 부른다.
+        """
+        with self._lock:
+            self._touch(product)
+        n = 0
+        for face in faces:
+            if (self.models_dir / product / face).is_dir() and self._get(product, face) is not None:
+                n += 1
+        log.info("모델 미리 읽기: %s (%d면)", product, n)
+        return n
 
     def judge(self, product: str, frames: dict[str, np.ndarray]) -> dict[str, FaceResult]:
         """찍힌 면마다 판정한다. 모델이 없는 면은 결과에서 빠진다."""
         out: dict[str, FaceResult] = {}
-        self._touch(product)
+        with self._lock:
+            self._touch(product)
         for face, frame in frames.items():
             fj = self._get(product, face)
             if fj is not None:
