@@ -53,3 +53,18 @@ def test_choose_threshold():
     assert choose_threshold([1, 2, 3]) == pytest.approx(3.9)
     assert choose_threshold([1, 2, 3], [5, 7]) == 4.0
     assert choose_threshold([1, 2, 6], [5, 7]) == pytest.approx(6.6)  # 겹치면 정상 최고점 위로
+
+
+def test_old_products_are_dropped_from_memory(tmp_path):
+    """제품이 여러 개 섞여 들어와도 메모리에는 최근 MAX_PRODUCTS 개 제품의 모델만 남는다."""
+    from vision_inspection.judge import MAX_PRODUCTS
+    pj = ProductJudge(tmp_path)
+    img = {"front": np.zeros((9, 9, 3), np.uint8)}
+    names = [f"P{i}" for i in range(MAX_PRODUCTS + 2)]
+    for n in names:
+        pj.judge(n, img)
+    kept = {k[0] for k in pj._cache}
+    assert kept == set(names[-MAX_PRODUCTS:])
+    pj.judge(names[-MAX_PRODUCTS], img)  # 다시 쓰면 가장 최근으로 올라가 밀려나지 않는다
+    pj.judge("NEW", img)
+    assert names[-MAX_PRODUCTS] in {k[0] for k in pj._cache}

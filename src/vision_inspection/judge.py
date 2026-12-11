@@ -103,16 +103,35 @@ class FaceJudge:
                           self.pre.roi if self.pre is not None else None, failures)
 
 
+MAX_PRODUCTS = 3  # 메모리에 올려 두는 제품 수. 모델 하나가 약 180MB 라 제품 25개 x 5면을 모두 올리면 메모리가 모자란다
+
+
 class ProductJudge:
-    """models/<제품>/<면>/ 폴더들을 필요할 때 읽어서 면마다 판정한다."""
+    """models/<제품>/<면>/ 폴더들을 필요할 때 읽어서 면마다 판정한다.
+
+    제품이 여러 종류 섞이므로, 최근에 쓴 MAX_PRODUCTS 개 제품의 모델만 메모리에 둔다.
+    """
 
     def __init__(self, models_dir: Path) -> None:
         self.models_dir = models_dir
         self._cache: dict[tuple[str, str], FaceJudge | None] = {}
+        self._recent: list[str] = []  # 오래 안 쓴 제품이 앞에 온다
+
+    def _touch(self, product: str) -> None:
+        """product 를 가장 최근에 쓴 것으로 적고, 넘치는 오래된 제품의 모델은 메모리에서 버린다."""
+        if product in self._recent:
+            self._recent.remove(product)
+        self._recent.append(product)
+        while len(self._recent) > MAX_PRODUCTS:
+            old = self._recent.pop(0)
+            for key in [k for k in self._cache if k[0] == old]:
+                del self._cache[key]
+            log.info("메모리 정리: 제품 %s 의 모델을 내림", old)
 
     def reload(self) -> None:
         """읽어 둔 모델과 임계값을 버리고 다음 판정 때 파일에서 다시 읽게 한다. (임계값을 바꾼 뒤 사용)"""
         self._cache.clear()
+        self._recent.clear()
 
     def _get(self, product: str, face: str) -> FaceJudge | None:
         key = (product, face)
@@ -128,6 +147,7 @@ class ProductJudge:
     def judge(self, product: str, frames: dict[str, np.ndarray]) -> dict[str, FaceResult]:
         """찍힌 면마다 판정한다. 모델이 없는 면은 결과에서 빠진다."""
         out: dict[str, FaceResult] = {}
+        self._touch(product)
         for face, frame in frames.items():
             fj = self._get(product, face)
             if fj is not None:
