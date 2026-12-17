@@ -43,7 +43,7 @@ td { padding: 3px 14px 3px 0; vertical-align: top; }
 <p>사이드바의 <b>카메라 설정</b>을 누르면 연결된 카메라를 찾아 면마다 드롭다운으로 고를 수 있습니다.</p>
 <ul>
 <li>산업용 USB3 카메라(Blackfly S 등), 일반 USB 웹캠, 같은 네트워크의 <b>IP 카메라</b>가
-    목록에 나옵니다. IP 카메라는 <span class="key">IP 카메라 192.168.1.41</span> 처럼 보입니다.</li>
+    목록에 나옵니다. IP 카메라는 <span class="key">192.168.1.41</span>, 산업용 카메라는 <span class="key">usb3v:0</span> 처럼 보입니다.</li>
 <li>목록에 없는 IP 카메라는 칸에 <span class="key">192.168.1.41</span> 처럼 <b>IP 주소만</b> 입력하면 됩니다.
     (주소는 카메라의 고해상도 영상으로 자동 연결됩니다. 다른 형식의 RTSP 주소도 직접 입력할 수 있습니다.)</li>
 <li>쓰지 않는 면은 <b>(사용 안 함)</b>으로 둡니다. <b>저장</b>하면 바로 다시 연결합니다.</li>
