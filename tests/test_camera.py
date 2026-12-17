@@ -57,3 +57,81 @@ def test_unreachable_rtsp_gives_up_quickly():
     else:
         raise AssertionError("열리면 안 된다")
     assert time.perf_counter() - t0 < 10
+
+
+def test_ip_address_only_becomes_rtsp_url():
+    """IP 주소만 적으면 RTSP 주소로 바뀌고, 그 밖의 값은 그대로다."""
+    from vision_inspection.camera import is_ip_address, rtsp_url
+
+    assert rtsp_url("192.168.1.41") == "rtsp://192.168.1.41:554/stream1"
+    assert rtsp_url(" 192.168.1.41 ") == "rtsp://192.168.1.41:554/stream1"
+    assert rtsp_url("rtsp://u:p@10.0.0.5:554/x") == "rtsp://u:p@10.0.0.5:554/x"
+    assert rtsp_url(0) == 0 and rtsp_url("usb3v:0") == "usb3v:0" and rtsp_url("a.avi") == "a.avi"
+    assert is_ip_address("10.0.0.1") and not is_ip_address("10.0.0") and not is_ip_address("300.1.1.1")
+    assert not is_ip_address("1.2.3.x")
+
+
+class _FakeStream:
+    """초당 약 100장씩 번호가 붙은 프레임을 내보내는 가짜 카메라. count 장을 내보내면 읽기에 실패한다."""
+
+    def __init__(self, count: int = 10_000) -> None:
+        self.n = 0
+        self.count = count
+        self.released = False
+
+    def isOpened(self):
+        return True
+
+    def read(self):
+        import time
+
+        time.sleep(0.01)
+        self.n += 1
+        if self.n > self.count:
+            return False, None
+        return True, np.full((2, 2, 3), self.n % 256, np.uint8)
+
+    def release(self):
+        self.released = True
+
+
+def test_latest_frame_reader_skips_backlog():
+    """천천히 읽어도 오래된 프레임이 쌓이지 않고 최신 프레임을 받는다."""
+    import time
+
+    from vision_inspection.camera import LatestFrameReader
+
+    fake = _FakeStream()
+    reader = LatestFrameReader(fake)
+    time.sleep(0.5)                       # 읽지 않는 동안 카메라는 약 50장을 내보낸다
+    ok, frame = reader.read()
+    reader.release()
+    assert ok
+    assert fake.n >= 30                   # 카메라는 계속 달렸고
+    assert int(frame[0, 0, 0]) >= 30      # 받은 사진은 첫 장들이 아니라 최신 쪽이다
+    assert fake.released
+
+
+def test_latest_frame_reader_does_not_repeat_same_frame():
+    """같은 프레임을 두 번 주지 않고, 새 프레임이 올 때까지 기다린다."""
+    from vision_inspection.camera import LatestFrameReader
+
+    reader = LatestFrameReader(_FakeStream())
+    first = int(reader.read()[1][0, 0, 0])
+    second = int(reader.read()[1][0, 0, 0])
+    reader.release()
+    assert second > first
+
+
+def test_latest_frame_reader_reports_failure_when_stream_ends():
+    """카메라가 끊겨 읽기에 실패하면 read() 도 실패로 알린다."""
+    import time
+
+    from vision_inspection.camera import LatestFrameReader
+
+    reader = LatestFrameReader(_FakeStream(count=3))
+    time.sleep(0.2)
+    reader.read()                          # 마지막으로 받은 프레임
+    ok, _ = reader.read()
+    assert not ok and not reader.isOpened()
+    reader.release()
