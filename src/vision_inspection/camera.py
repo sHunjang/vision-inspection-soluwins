@@ -16,11 +16,19 @@ class CameraError(Exception):
     """카메라를 열지 못했거나 프레임을 읽지 못했을 때."""
 
 
+RTSP_TIMEOUT_MS = 3000  # IP 카메라 연결과 프레임 읽기를 기다리는 최대 시간(밀리초)
+
+
 def open_camera(source: int | str) -> cv2.VideoCapture:
     """source로 카메라를 연다. 숫자=USB 웹캠 번호, "usb3v:0"=산업용 USB3 카메라,
     그 밖의 문자열=RTSP 주소 또는 영상 파일."""
     if is_industrial(source):
         cap = Usb3VisionCapture(source)
+    elif isinstance(source, str) and source.lower().startswith("rtsp://"):
+        # 닿지 않는 IP 카메라를 30초씩 기다리지 않도록 연결과 읽기 제한 시간을 둔다.
+        cap = cv2.VideoCapture(source, cv2.CAP_FFMPEG, [
+            cv2.CAP_PROP_OPEN_TIMEOUT_MSEC, RTSP_TIMEOUT_MS,
+            cv2.CAP_PROP_READ_TIMEOUT_MSEC, RTSP_TIMEOUT_MS])
     else:
         cap = cv2.VideoCapture(source)
     if not cap.isOpened():

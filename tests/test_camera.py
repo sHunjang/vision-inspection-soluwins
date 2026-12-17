@@ -41,3 +41,19 @@ def test_video_file_loops_at_end(sample_video):
     for _ in range(5):  # 영상은 10프레임뿐이라 여러 번 읽으면 끝을 넘는다
         assert grab_latest(cap, flush=5) is not None
     cap.release()
+
+
+def test_unreachable_rtsp_gives_up_quickly():
+    """닿지 않는 IP 카메라는 30초씩 기다리지 않고 몇 초 안에 포기한다. (192.0.2.x 는 시험용으로 비워 둔 주소)"""
+    import time
+
+    from vision_inspection.camera import CameraError, open_camera
+
+    t0 = time.perf_counter()
+    try:
+        open_camera("rtsp://192.0.2.1:554/x")
+    except CameraError:
+        pass
+    else:
+        raise AssertionError("열리면 안 된다")
+    assert time.perf_counter() - t0 < 10

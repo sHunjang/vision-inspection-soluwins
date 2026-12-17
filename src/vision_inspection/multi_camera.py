@@ -27,18 +27,44 @@ class CameraSet:
         self._retry_at: dict[str, float] = {}  # 연결 실패한 면을 다시 시도할 시각 (미리보기용)
         # 미리보기와 검사 촬영이 같은 카메라를 동시에 읽지 않도록 한 번에 한쪽만 쓰게 한다.
         self._lock = threading.Lock()
-        for face in sources:
-            self.reconnect(face)
+        self._generation = 0  # close()/set_sources() 때 올린다. 열고 있던 연결이 낡았는지 알아보는 표시
+        self._connecting: dict[str, threading.Thread] = {}  # 배경에서 연결 중인 면
+        # 여기서는 카메라를 열지 않는다. 닿지 않는 카메라를 기다리느라 프로그램 시작이 멈추지 않도록,
+        # 미리보기나 첫 촬영 때 연결한다.
 
     def reconnect(self, face: str) -> bool:
         """한 면의 카메라를 (다시) 연다. 실패하면 False."""
+        gen = self._generation
         try:
-            self.caps[face] = open_camera(self.sources[face])
-            return True
+            cap = open_camera(self.sources[face])
         except CameraError:
             self.caps.pop(face, None)
             log.error("%s 면 카메라 연결 실패", face)
             return False
+        if gen != self._generation:  # 여는 동안 카메라를 닫거나 바꿨으면 낡은 연결이니 버린다
+            cap.release()
+            return False
+        self.caps[face] = cap
+        return True
+
+    def _connect_task(self, face: str) -> None:
+        """배경 스레드에서 한 면을 연다. 실패하면 잠시 뒤에 다시 시도하도록 시각을 적어 둔다."""
+        try:
+            ok = self.reconnect(face)
+        except Exception:  # 어떤 오류든 스레드가 조용히 죽지 않고 로그를 남기게
+            log.exception("%s 면 카메라 연결 중 오류", face)
+            ok = False
+        if not ok:
+            self._retry_at[face] = time.monotonic() + RETRY_SECONDS
+
+    def _start_connect(self, face: str) -> threading.Thread:
+        """face 를 배경에서 연결하기 시작한다. 이미 연결 중이면 그 스레드를 돌려준다."""
+        t = self._connecting.get(face)
+        if t is None or not t.is_alive():
+            t = threading.Thread(target=self._connect_task, args=(face,), daemon=True)
+            self._connecting[face] = t
+            t.start()
+        return t
 
     def capture(self, flush: int = 5, backoff: bool = False
                 ) -> tuple[dict[str, np.ndarray], dict[str, str]]:
@@ -53,10 +79,17 @@ class CameraSet:
 
         def one(face: str) -> None:
             if face not in self.caps:
-                if backoff and time.monotonic() < self._retry_at.get(face, 0.0):
-                    errors[face] = "연결 안 됨"
+                if backoff:
+                    # 미리보기: 연결은 배경에서 하고 기다리지 않는다. (끊긴 카메라 하나 때문에 나머지 화면이 멈추지 않게)
+                    if time.monotonic() >= self._retry_at.get(face, 0.0):
+                        self._start_connect(face)
+                    t = self._connecting.get(face)
+                    errors[face] = "연결 중..." if t is not None and t.is_alive() else "연결 안 됨"
                     return
-                if not self.reconnect(face):
+                t = self._connecting.get(face)
+                if t is not None:
+                    t.join()  # 이미 연결 중이면 끝나기를 기다린다. (같은 카메라를 두 번 열지 않게)
+                if face not in self.caps and not self.reconnect(face):
                     self._retry_at[face] = time.monotonic() + RETRY_SECONDS
                     errors[face] = "연결 안 됨"
                     return
@@ -73,20 +106,21 @@ class CameraSet:
     def close(self) -> None:
         """모든 카메라를 닫는다."""
         with self._lock:
+            self._generation += 1
             for cap in self.caps.values():
                 cap.release()
             self.caps.clear()
 
     def set_sources(self, sources: dict[str, int | str]) -> None:
-        """카메라 설정을 바꾸고 모두 다시 연다. (화면에서 카메라를 다시 고른 뒤 사용)"""
+        """카메라 설정을 바꾼다. 연결은 다음 미리보기나 촬영 때 새로 한다. (화면에서 카메라를 다시 고른 뒤 사용)"""
         with self._lock:
+            self._generation += 1
             for cap in self.caps.values():
                 cap.release()
             self.caps.clear()
             self.sources = dict(sources)
             self._retry_at.clear()
-            for face in self.sources:
-                self.reconnect(face)
+            self._connecting = {}
 
 
 def save_set(frames: dict[str, np.ndarray], folder: Path, stamp: str) -> list[Path]:
