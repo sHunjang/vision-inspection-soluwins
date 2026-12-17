@@ -1,11 +1,11 @@
 # 복사해서 config.local.yaml 로 만든 뒤 값을 채운다. (local 파일은 Git에 올리지 않는다)
-# 면마다 USB(숫자) 또는 IP 카메라(rtsp 주소)를 따로 고른다.
+# 면마다 USB(숫자) 또는 IP 카메라(IP 주소)를 따로 고른다.
 cameras:
   front: 0      # 앞
   back: 1       # 뒤
   left: 2       # 왼쪽
   right: 3      # 오른쪽
-  top: "rtsp://계정:비밀번호@카메라IP:554/경로"   # 위 (IP 카메라 예시)
+  top: 192.168.1.41   # 위 (IP 카메라는 IP 주소만 적으면 된다. 다른 형식은 "rtsp://계정:비밀번호@IP:554/경로")
   # 산업용 USB3 Vision 카메라(예: Blackfly S)는 "usb3v:0"(연결 순서) 또는 "usb3v:시리얼번호" 로 적는다.
 paths:
   data: "../vision-data"   # 촬영 이미지를 저장할 곳 (저장소 밖)

@@ -49,3 +49,42 @@ def test_dialog_matches_index_style_industrial_setting():
     assert d.combos["front"].currentText() == "Blackfly S (시리얼 1)"   # 순서 번호 -> 찾은 카메라
     assert d.combos["back"].currentText() == "5"                      # '현재 설정:' 같은 접두어 없음
     assert d.sources() == {"front": "usb3v:1", "back": 5}
+
+
+def test_scan_hosts_finds_open_port_only():
+    """영상 포트가 열린 주소만 찾는다. (이 PC 안에 임시 서버를 열어 시험)"""
+    import socket
+
+    from vision_inspection.camera_scan import scan_hosts
+
+    server = socket.socket()
+    server.bind(("127.0.0.1", 0))
+    server.listen()
+    port = server.getsockname()[1]
+    try:
+        assert scan_hosts(["127.0.0.1"], port=port) == ["127.0.0.1"]
+        closed = socket.socket()
+        closed.bind(("127.0.0.1", 0))
+        free_port = closed.getsockname()[1]
+        closed.close()
+        assert scan_hosts(["127.0.0.1"], port=free_port, timeout=0.2) == []
+    finally:
+        server.close()
+
+
+def test_dialog_accepts_plain_ip_and_lists_found_ip_camera():
+    """찾은 IP 카메라는 목록에 나오고, IP 주소만 입력해도 그대로 저장 값이 된다."""
+    d = CameraDialog({"front": "192.168.1.41"}, [("IP 카메라 192.168.1.41", "192.168.1.41")])
+    assert d.combos["front"].currentText() == "IP 카메라 192.168.1.41"
+    d.combos["back"].setCurrentText("192.168.1.160")  # 직접 입력
+    assert d.sources() == {"front": "192.168.1.41", "back": "192.168.1.160"}
+
+
+def test_save_and_reload_plain_ip(tmp_path):
+    """IP 주소만 적은 설정이 저장하고 다시 읽어도 문자열 그대로다."""
+    from vision_inspection.config import load_config, save_cameras
+
+    path = tmp_path / "c.yaml"
+    path.write_text("cameras:\n  front: 0\npaths:\n  data: d\n", encoding="utf-8")
+    save_cameras(path, {"front": "192.168.1.41", "back": 1})
+    assert load_config(path)["cameras"] == {"front": "192.168.1.41", "back": 1}

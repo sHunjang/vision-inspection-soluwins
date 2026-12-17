@@ -97,7 +97,9 @@ class CameraSet:
                 frames[face] = grab_latest(self.caps[face], flush)
             except CameraError as e:
                 errors[face] = str(e)
-                self.caps.pop(face, None)  # 다음 촬영 때 다시 연결을 시도한다
+                cap = self.caps.pop(face, None)  # 다음 촬영 때 다시 연결을 시도한다
+                if cap is not None:
+                    cap.release()
 
         with self._lock, ThreadPoolExecutor(max_workers=max(len(self.sources), 1)) as pool:
             list(pool.map(one, self.sources))
