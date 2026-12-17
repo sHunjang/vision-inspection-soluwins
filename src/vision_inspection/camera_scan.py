@@ -17,8 +17,9 @@ def find_industrial() -> list[tuple[str, str]]:
     try:
         from vision_inspection.industrial_camera import _get_harvester
 
-        return [(f"{d.model}  (시리얼 {d.serial_number})", f"usb3v:{d.serial_number}")
-                for d in _get_harvester().device_info_list]
+        # 화면에는 설정 파일에 적는 모양(usb3v:0)으로 보이고, 저장되는 값은 시리얼 번호다
+        return [(f"usb3v:{i}", f"usb3v:{d.serial_number}")
+                for i, d in enumerate(_get_harvester().device_info_list)]
     except Exception as e:  # noqa: BLE001  (SDK 가 없거나 카메라가 없는 것은 오류가 아니다)
         log.info("산업용 카메라 검색 결과 없음: %s", e)
         return []
@@ -31,7 +32,7 @@ def find_webcams(count: int = MAX_WEBCAMS) -> list[tuple[str, int]]:
         cap = cv2.VideoCapture(i, cv2.CAP_DSHOW)
         try:
             if cap.isOpened():
-                found.append((f"USB 웹캠 {i}번", i))
+                found.append((str(i), i))
         finally:
             cap.release()
     return found
@@ -75,7 +76,7 @@ def find_ip_cameras() -> list[tuple[str, str]]:
         pass
     hosts = [f"{p}.{n}" for p in _local_subnets() for n in range(1, 255) if f"{p}.{n}" not in mine]
     found = sorted(scan_hosts(hosts), key=lambda ip: tuple(int(x) for x in ip.split(".")))
-    return [(f"IP 카메라 {ip}", ip) for ip in found]
+    return [(ip, ip) for ip in found]
 
 
 def list_cameras() -> list[tuple[str, int | str]]:

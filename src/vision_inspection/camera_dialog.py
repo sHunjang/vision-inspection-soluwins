@@ -56,10 +56,10 @@ class CameraDialog(QDialog):
             self.combos[face] = box
             form.addRow(f"{FACE_NAMES[face]} 면", box)
         note = QLabel(
-            f"이 PC에서 찾은 카메라 {len(found)}대. IP 카메라는 목록에서 고르거나 IP 주소만 "
-            "입력하면 됩니다. (예: 192.168.1.41)\n다른 형식의 RTSP 주소나 영상 파일 경로도 직접 "
-            "입력할 수 있습니다. 산업용 카메라는 시리얼 번호로 저장되어 연결 순서가 바뀌어도 "
-            "같은 면에 쓰입니다.")
+            f"이 PC에서 찾은 카메라 {len(found)}대. 목록에서 고르거나 IP 주소만 입력하면 "
+            "됩니다. (예: 192.168.1.41)\n다른 형식의 RTSP 주소나 영상 파일 경로도 직접 "
+            "입력할 수 있습니다. usb3v 는 산업용 USB3 카메라이고, 시리얼 번호로 저장되어 "
+            "연결 순서가 바뀌어도 같은 면에 쓰입니다.")
         note.setWordWrap(True)
         buttons = QDialogButtonBox(QDialogButtonBox.Save | QDialogButtonBox.Cancel)
         buttons.button(QDialogButtonBox.Save).setText("저장")

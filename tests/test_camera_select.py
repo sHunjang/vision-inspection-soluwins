@@ -74,8 +74,8 @@ def test_scan_hosts_finds_open_port_only():
 
 def test_dialog_accepts_plain_ip_and_lists_found_ip_camera():
     """찾은 IP 카메라는 목록에 나오고, IP 주소만 입력해도 그대로 저장 값이 된다."""
-    d = CameraDialog({"front": "192.168.1.41"}, [("IP 카메라 192.168.1.41", "192.168.1.41")])
-    assert d.combos["front"].currentText() == "IP 카메라 192.168.1.41"
+    d = CameraDialog({"front": "192.168.1.41"}, [("192.168.1.41", "192.168.1.41")])
+    assert d.combos["front"].currentText() == "192.168.1.41"
     d.combos["back"].setCurrentText("192.168.1.160")  # 직접 입력
     assert d.sources() == {"front": "192.168.1.41", "back": "192.168.1.160"}
 
