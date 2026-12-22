@@ -16,7 +16,7 @@ from vision_inspection.multi_camera import CameraSet, save_set
 from vision_inspection.quality import QualityLimits, check_all
 
 log = logging.getLogger(__name__)
-PREVIEW_INTERVAL = 0.05  # 미리보기 갱신 간격(초). 실제로는 촬영 시간이 더해져 더 길다
+PREVIEW_INTERVAL = 0.01  # 미리보기 사이에 쉬는 시간(초). 화면이 못 그린 사진이 있으면 어차피 기다린다
 PREVIEW_WIDTH = 960      # 미리보기 사진을 이 가로 크기로 줄여서 화면에 보낸다 (화면 처리 부담 감소)
 
 
@@ -77,8 +77,8 @@ class PreviewWorker(QObject):
                 self._stop.wait(0.005)
                 continue
             if not self.paused.is_set():
-                frames, errors = self.cams.capture(flush=1, backoff=True)
-                frames = {f: _shrink(img) for f, img in frames.items()}
+                # 사진 줄이기는 카메라마다 따로 병렬로 한다 (5장을 차례로 줄이면 50ms 넘게 걸린다)
+                frames, errors = self.cams.capture(flush=1, backoff=True, process=_shrink)
                 if not self.paused.is_set():
                     self.pending.set()
                     self.frame_ready.emit(frames, errors)
