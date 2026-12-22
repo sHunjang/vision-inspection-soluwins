@@ -1,7 +1,6 @@
 """검사 화면의 부품들과 어두운 대시보드 스타일. 카메라/DB 로직은 여기에 없다."""
 from __future__ import annotations
 
-import cv2
 import numpy as np
 from PySide6.QtCore import QRectF, Qt
 from PySide6.QtGui import QColor, QFont, QImage, QPainter, QPen, QPixmap
@@ -109,12 +108,17 @@ def repolish(widget: QWidget) -> None:
     widget.style().polish(widget)
 
 
+def to_qimage(frame: np.ndarray) -> QImage:
+    """OpenCV 프레임(BGR)을 Qt 이미지로 바꾼다. 화면 스레드가 아닌 곳에서 해도 안전하다."""
+    frame = np.ascontiguousarray(frame)
+    h, w, _ = frame.shape
+    # BGR888 은 OpenCV 의 색 순서와 같아서 색 변환 없이 복사만 하면 된다
+    return QImage(frame.data, w, h, 3 * w, QImage.Format.Format_BGR888).copy()
+
+
 def to_pixmap(frame: np.ndarray) -> QPixmap:
     """OpenCV 프레임(BGR)을 화면에 그릴 수 있는 그림으로 바꾼다."""
-    rgb = cv2.cvtColor(frame, cv2.COLOR_BGR2RGB)
-    h, w, _ = rgb.shape
-    img = QImage(rgb.data, w, h, 3 * w, QImage.Format.Format_RGB888).copy()
-    return QPixmap.fromImage(img)
+    return QPixmap.fromImage(to_qimage(frame))
 
 
 class Card(QFrame):
@@ -155,7 +159,11 @@ class FaceCard(QFrame):
 
     def set_frame(self, frame: np.ndarray) -> None:
         """사진을 카드 크기에 맞춰 보여 준다."""
-        self._pix = to_pixmap(frame)
+        self.set_image(to_qimage(frame))
+
+    def set_image(self, image: QImage) -> None:
+        """이미 Qt 이미지로 바뀐 사진을 보여 준다. (미리보기는 변환을 다른 스레드에서 미리 해 둔다)"""
+        self._pix = QPixmap.fromImage(image)
         self._rescale()
 
     def set_message(self, text: str) -> None:

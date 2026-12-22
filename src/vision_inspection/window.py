@@ -32,7 +32,7 @@ from vision_inspection.history_tab import HistoryTab
 from vision_inspection.judge import FaceResult, ProductJudge, overall
 from vision_inspection.model_tab import ModelTab
 from vision_inspection.multi_camera import FACES, CameraSet
-from vision_inspection.quality import QualityLimits, check_all
+from vision_inspection.quality import QualityLimits
 from vision_inspection.records import month_summary, read_record, today_summary, write_record
 from vision_inspection.widgets import (
     FACE_NAMES,
@@ -70,7 +70,6 @@ class MainWindow(QMainWindow):
         self.folder: Path | None = None
         self._thread: QThread | None = None
         self._t0 = 0.0
-        self._preview_thread: QThread | None = None
         self._preview: PreviewWorker | None = None
 
         # --- 왼쪽 사이드바: 제품 선택, 검사 시작, 현황, 카메라 상태
@@ -216,42 +215,39 @@ class MainWindow(QMainWindow):
     # ---------- 미리보기
     def start_preview(self) -> None:
         """실시간 미리보기를 시작한다."""
-        self._preview = PreviewWorker(self.cams)
-        self._preview_thread = QThread()
-        self._preview.moveToThread(self._preview_thread)
-        self._preview_thread.started.connect(self._preview.run)
+        self._preview = PreviewWorker(self.cams, self.limits)
         self._preview.frame_ready.connect(self.on_preview)
-        self._preview_thread.start()
+        self._preview.start()
 
-    def on_preview(self, frames: dict, errors: dict) -> None:
-        """미리보기 영상을 카드에 보여 준다. (검사 결과를 보여 주는 동안에는 건드리지 않는다)"""
+    def on_preview(self, face: str, image, error: str, issue: str) -> None:
+        """한 면의 미리보기 영상을 카드에 보여 준다. (검사 결과를 보여 주는 동안에는 건드리지 않는다)"""
         try:
-            self._show_preview(frames, errors)
+            self._show_face(face, image, error, issue)
         finally:
             if self._preview is not None:
-                self._preview.pending.clear()  # 다 그렸으니 다음 사진을 받아도 된다
+                label = self.cards[face].image if face in self.cards else None
+                if label is not None:  # 다음 사진은 이 크기로 미리 줄여서 받는다
+                    self._preview.sizes[face] = (label.width(), label.height())
+                self._preview.pending[face].clear()  # 다 그렸으니 다음 사진을 받아도 된다
 
-    def _show_preview(self, frames: dict, errors: dict) -> None:
-        if self.folder is not None or self._thread is not None:
+    def _show_face(self, face: str, image, error: str, issue: str) -> None:
+        card = self.cards.get(face)
+        if card is None or self.folder is not None or self._thread is not None:
             return
-        issues = check_all(frames, self.limits)
-        for face, card in self.cards.items():
-            if face in frames:
-                card.set_frame(frames[face])
-                card.set_connected(True)
-                card.set_quality(issues.get(face))   # 조명, 초점을 맞출 때 바로 보이도록
-                self.devices.set_state(face, True)
-            else:
-                card.set_message(errors.get(face, "카메라 없음"))
-                card.set_connected(False, errors.get(face, ""))
-                self.devices.set_state(face, False)
+        if image is not None:
+            card.set_image(image)
+            card.set_connected(True)
+            card.set_quality(issue or None)  # 조명, 초점을 맞출 때 바로 보이도록
+            self.devices.set_state(face, True)
+        else:
+            card.set_message(error or "카메라 없음")
+            card.set_connected(False, error)
+            self.devices.set_state(face, False)
 
     def closeEvent(self, event) -> None:
         """창을 닫을 때 미리보기 스레드를 정리한다."""
         if self._preview is not None:
             self._preview.stop()
-            self._preview_thread.quit()
-            self._preview_thread.wait(3000)
         super().closeEvent(event)
 
     def choose_cameras(self) -> None:

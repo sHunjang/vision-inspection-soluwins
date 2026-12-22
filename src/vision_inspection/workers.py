@@ -12,11 +12,13 @@ from PySide6.QtCore import QObject, Signal
 from vision_inspection.camera import save_frame
 from vision_inspection.heatmap import overlay_result
 from vision_inspection.judge import ProductJudge
-from vision_inspection.multi_camera import CameraSet, save_set
-from vision_inspection.quality import QualityLimits, check_all
+from vision_inspection.multi_camera import FACES, CameraSet, save_set
+from vision_inspection.quality import QualityLimits, check_all, check_quality
+from vision_inspection.widgets import to_qimage
 
 log = logging.getLogger(__name__)
 PREVIEW_INTERVAL = 0.01  # 미리보기 사이에 쉬는 시간(초). 화면이 못 그린 사진이 있으면 어차피 기다린다
+QUALITY_INTERVAL = 0.5  # 미리보기에서 사진 품질(밝기, 초점)을 다시 보는 간격(초)
 PREVIEW_WIDTH = 960      # 미리보기 사진을 이 가로 크기로 줄여서 화면에 보낸다 (화면 처리 부담 감소)
 
 
@@ -58,32 +60,78 @@ def _shrink(img):
     return cv2.resize(img, (PREVIEW_WIDTH, round(h * PREVIEW_WIDTH / w)), interpolation=cv2.INTER_AREA)
 
 
+def fit_size(img, size: tuple[int, int] | None):
+    """사진을 가로세로 비율을 지키면서 size(가로, 세로) 안에 들어가게 줄인다. 이미 작으면 그대로 둔다."""
+    if not size or size[0] <= 0 or size[1] <= 0:
+        return img
+    h, w = img.shape[:2]
+    scale = min(size[0] / w, size[1] / h)
+    if scale >= 1:
+        return img
+    return cv2.resize(img, (max(round(w * scale), 1), max(round(h * scale), 1)),
+                      interpolation=cv2.INTER_AREA)
+
+
 class PreviewWorker(QObject):
-    """검사 전에 카메라 위치와 조명을 맞출 수 있도록 5면 영상을 계속 보내 준다."""
+    """검사 전에 카메라 위치와 조명을 맞출 수 있도록 5면 영상을 계속 보내 준다.
 
-    frame_ready = Signal(dict, dict)  # 프레임, 오류
+    면마다 따로 스레드를 돌려서, 한 면의 새 사진이 오는 대로 그 면만 화면에 보낸다.
+    (5면을 한 묶음으로 기다리면 가장 늦은 카메라에 모두 맞춰져서 화면이 뚝뚝 끊긴다)
+    """
 
-    def __init__(self, cams: CameraSet) -> None:
+    frame_ready = Signal(str, object, str, str)  # 면, Qt 이미지(없으면 None), 오류 문구, 품질 문제
+
+    def __init__(self, cams: CameraSet, limits: QualityLimits | None = None) -> None:
         super().__init__()
         self.cams = cams
+        self.limits = limits or QualityLimits()
         self._stop = threading.Event()
         self.paused = threading.Event()  # 검사 중, 판정 대기 중에는 멈춘다
-        self.pending = threading.Event()  # 화면이 아직 못 그린 사진이 있다 (쌓여서 지연되지 않게 기다린다)
+        # 면마다: 화면이 아직 못 그린 사진이 있다 (쌓여서 지연되지 않게 그릴 때까지 기다린다)
+        self.pending = {face: threading.Event() for face in FACES}
+        # 면마다 카드에 사진이 보이는 크기(가로, 세로). 화면이 알려 주면 그 크기로 미리 줄여서 보낸다
+        self.sizes: dict[str, tuple[int, int]] = {}
+        self._threads: list[threading.Thread] = []
 
-    def run(self) -> None:
-        """멈추라고 할 때까지 일정 간격으로 빠르게 찍어서 화면에 보낸다."""
+    def start(self) -> None:
+        """면마다 스레드를 시작한다. (이 객체는 화면 스레드에 두고, 사진만 다른 스레드에서 보낸다)"""
+        self._threads = [threading.Thread(target=self._run_face, args=(face,), daemon=True)
+                         for face in FACES]
+        for t in self._threads:
+            t.start()
+
+    def _run_face(self, face: str) -> None:
+        """한 면의 최신 사진을 계속 찍어서 화면에 보낸다.
+
+        화면 스레드가 할 일을 줄이려고, 이미지 변환과 품질 검사는 여기서 미리 해서 보낸다.
+        """
+        issue, checked_at = "", 0.0
         while not self._stop.is_set():
-            if self.pending.is_set():
+            if self.paused.is_set():
                 self._stop.wait(0.005)
                 continue
-            if not self.paused.is_set():
-                # 사진 줄이기는 카메라마다 따로 병렬로 한다 (5장을 차례로 줄이면 50ms 넘게 걸린다)
-                frames, errors = self.cams.capture(flush=1, backoff=True, process=_shrink)
-                if not self.paused.is_set():
-                    self.pending.set()
-                    self.frame_ready.emit(frames, errors)
-            self._stop.wait(PREVIEW_INTERVAL)
+            try:
+                frame, error = self.cams.capture_face(face, process=_shrink)
+            except Exception:  # 어떤 오류든 이 면의 미리보기가 조용히 멈추지 않게
+                log.exception("%s 면 미리보기 오류", face)
+                frame, error = None, "미리보기 오류"
+            image = None
+            if frame is not None:
+                image = to_qimage(fit_size(frame, self.sizes.get(face)))
+                if time.monotonic() - checked_at >= QUALITY_INTERVAL:  # 품질은 자주 볼 필요가 없다
+                    issue = check_quality(frame, self.limits) or ""
+                    checked_at = time.monotonic()
+            # 화면이 앞 사진을 아직 그리는 중이면 기다린다. (사진은 그 전에 미리 준비해 둔다)
+            while self.pending[face].is_set() and not self._stop.is_set() and not self.paused.is_set():
+                self._stop.wait(0.002)
+            if not self.paused.is_set() and not self._stop.is_set():
+                self.pending[face].set()
+                self.frame_ready.emit(face, image, error or "", issue)
+            # 사진이 없으면(연결 안 됨 등) 자주 다시 시도하지 않는다
+            self._stop.wait(PREVIEW_INTERVAL if frame is not None else 0.5)
 
     def stop(self) -> None:
-        """반복을 끝내게 한다."""
+        """반복을 끝내고 스레드가 끝나기를 기다린다."""
         self._stop.set()
+        for t in self._threads:
+            t.join(timeout=5)
