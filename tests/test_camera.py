@@ -135,3 +135,39 @@ def test_latest_frame_reader_reports_failure_when_stream_ends():
     ok, _ = reader.read()
     assert not ok and not reader.isOpened()
     reader.release()
+
+
+def test_industrial_camera_keeps_only_latest_frame(monkeypatch):
+    """산업용 카메라도 배경에서 계속 읽어, 느리게 읽어도 오래된 사진이 아니라 최신 사진을 받는다."""
+    import time
+
+    from vision_inspection import camera
+
+    class FakeUsb:
+        def __init__(self, source):
+            self.n = 0
+
+        def isOpened(self):
+            return True
+
+        def set(self, prop, value):
+            return False
+
+        def read(self):
+            time.sleep(0.01)  # 카메라가 새 사진을 내보내는 간격
+            self.n += 1
+            return True, np.full((2, 2, 3), self.n % 256, np.uint8)
+
+        def release(self):
+            pass
+
+    monkeypatch.setattr(camera, "Usb3VisionCapture", FakeUsb)
+    cap = open_camera("usb3v:0")
+    try:
+        assert isinstance(cap, camera.LatestFrameReader)
+        cap.read()
+        time.sleep(0.3)  # 화면을 그리느라 읽는 쪽이 쉰다 (그동안 약 30장이 찍힌다)
+        ok, frame = cap.read()
+        assert ok and int(frame[0, 0, 0]) >= 15  # 쌓인 옛 사진(2번째)이 아니라 최근 사진
+    finally:
+        cap.release()
