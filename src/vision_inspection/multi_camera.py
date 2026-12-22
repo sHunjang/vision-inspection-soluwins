@@ -66,13 +66,15 @@ class CameraSet:
             t.start()
         return t
 
-    def capture(self, flush: int = 5, backoff: bool = False
+    def capture(self, flush: int = 5, backoff: bool = False, process=None
                 ) -> tuple[dict[str, np.ndarray], dict[str, str]]:
         """모든 면을 동시에 찍는다. (성공한 프레임, 실패한 면과 이유)를 돌려준다.
 
         flush: 버리고 읽을 프레임 수. 검사는 5(확실히 최신), 미리보기는 1(빠르게).
         backoff: True 면 연결에 실패한 면을 RETRY_SECONDS 동안은 다시 열지 않는다. (미리보기가
                  안 되는 카메라를 계속 열려고 시도하느라 느려지는 것을 막는다. 검사 촬영은 항상 시도)
+        process: 찍은 사진마다 거치는 함수. 면마다 따로 도는 스레드 안에서 실행되어 병렬로 처리된다.
+                 (미리보기에서 사진을 줄일 때 쓴다)
         """
         frames: dict[str, np.ndarray] = {}
         errors: dict[str, str] = {}
@@ -94,7 +96,8 @@ class CameraSet:
                     errors[face] = "연결 안 됨"
                     return
             try:
-                frames[face] = grab_latest(self.caps[face], flush)
+                img = grab_latest(self.caps[face], flush)
+                frames[face] = process(img) if process is not None else img
             except CameraError as e:
                 errors[face] = str(e)
                 cap = self.caps.pop(face, None)  # 다음 촬영 때 다시 연결을 시도한다

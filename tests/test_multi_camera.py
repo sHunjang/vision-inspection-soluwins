@@ -23,6 +23,14 @@ def test_all_faces_captured(video):
     assert sorted(frames) == sorted(FACES) and not errors
 
 
+def test_process_runs_on_each_frame(video):
+    """process 로 넘긴 함수는 면마다 찍은 사진에 적용된다. (미리보기에서 사진 줄이기를 병렬로 하려고)"""
+    cams = CameraSet({f: video for f in FACES})
+    frames, errors = cams.capture(flush=1, process=lambda img: img[::2, ::2])
+    cams.close()
+    assert not errors and all(img.shape[:2] == (24, 32) for img in frames.values())
+
+
 def test_one_broken_camera_does_not_stop_others(video, tmp_path):
     sources = {f: video for f in FACES}
     sources["back"] = str(tmp_path / "none.avi")
