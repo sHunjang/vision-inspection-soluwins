@@ -20,10 +20,9 @@ class CameraError(Exception):
 
 
 class LatestFrameReader:
-    """IP 카메라(RTSP)를 배경 스레드에서 계속 읽어, 가장 최신 프레임 한 장만 들고 있는다.
+    """카메라(IP 카메라, 산업용 USB3 카메라)를 배경 스레드에서 계속 읽어, 가장 최신 프레임 한 장만 들고 있는다.
 
-    IP 카메라는 보내는 속도(초당 25장)보다 느리게 읽으면 오래된 사진이 쌓여서 몇 초 전 화면이
-    나온다. 이 클래스는 쌓이지 않게 항상 읽어 버리고, read() 는 아직 돌려주지 않은 가장 새
+    카메라가 보내는 속도(초당 25~38장)보다 느리게 읽으면 오래된 사진이 쌓여서 화면이 늦게 나온다. 이 클래스는 쌓이지 않게 항상 읽어 버리고, read() 는 아직 돌려주지 않은 가장 새
     프레임이 올 때까지 기다렸다가 돌려준다. cv2.VideoCapture 처럼 쓸 수 있다.
     """
 
@@ -98,7 +97,7 @@ def open_camera(source: int | str) -> cv2.VideoCapture:
     그 밖의 문자열=RTSP 주소 또는 영상 파일."""
     source = rtsp_url(source)
     if is_industrial(source):
-        cap = Usb3VisionCapture(source)
+        cap = LatestFrameReader(Usb3VisionCapture(source))
     elif isinstance(source, str) and source.lower().startswith("rtsp://"):
         # 닿지 않는 IP 카메라를 30초씩 기다리지 않도록 연결과 읽기 제한 시간을 둔다.
         cap = LatestFrameReader(cv2.VideoCapture(source, cv2.CAP_FFMPEG, [
