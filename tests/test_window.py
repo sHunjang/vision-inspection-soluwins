@@ -158,3 +158,84 @@ def test_choosing_product_preloads_its_models(win):
     w.product.setCurrentIndex(0)
     assert called.wait(3)
     assert seen["args"] == ("제품A", FACES)
+
+
+def test_preview_worker_sends_each_face_separately(tmp_path):
+    """미리보기는 면마다 따로 사진을 보낸다. 한 면이 없어도 나머지는 계속 온다."""
+    import time
+
+    import cv2
+    import numpy as np
+    from PySide6.QtCore import QCoreApplication
+
+    from vision_inspection.multi_camera import CameraSet
+    from vision_inspection.workers import PreviewWorker
+
+    app = QCoreApplication.instance() or QCoreApplication([])
+    video = tmp_path / "s.avi"
+    w = cv2.VideoWriter(str(video), cv2.VideoWriter_fourcc(*"MJPG"), 10, (64, 48))
+    for i in range(10):
+        w.write(np.full((48, 64, 3), i * 20, np.uint8))
+    w.release()
+    cams = CameraSet({"front": str(video), "back": str(video)})  # 나머지 3면은 설정에 없다
+    worker = PreviewWorker(cams)
+    got: dict[str, list] = {}
+
+    def on_frame(face, frame, error, issue):
+        got.setdefault(face, []).append((frame is not None, error))
+        worker.pending[face].clear()
+
+    worker.frame_ready.connect(on_frame)
+    worker.start()
+    for _ in range(100):
+        if len(got.get("front", [])) >= 3 and len(got.get("back", [])) >= 3 and "left" in got:
+            break
+        app.processEvents()  # 다른 스레드가 보낸 신호는 이 스레드의 이벤트 처리를 거쳐 전달된다
+        time.sleep(0.02)
+    worker.stop()
+    cams.close()
+    assert any(ok for ok, _ in got["front"]) and any(ok for ok, _ in got["back"])
+    assert got["left"][0] == (False, "카메라 없음")
+
+
+def test_window_preview_reaches_the_card(tmp_path):
+    """창을 켜면 면별 미리보기 사진이 실제로 카드에 도착한다. (신호가 화면 스레드까지 전달되는지)"""
+    import time
+
+    app = QApplication.instance() or QApplication([])
+    video = tmp_path / "s.avi"
+    w = cv2.VideoWriter(str(video), cv2.VideoWriter_fourcc(*"MJPG"), 10, (64, 48))
+    for i in range(10):
+        w.write(np.full((48, 64, 3), i * 20, np.uint8))
+    w.release()
+    window = MainWindow(CameraSet({"front": str(video)}), tmp_path / "data", ["제품A"], ["기타"],
+                        preview=True)
+    try:
+        for _ in range(150):
+            if window.cards["front"]._pix is not None:
+                break
+            app.processEvents()
+            time.sleep(0.02)
+        assert window.cards["front"]._pix is not None
+    finally:
+        window.close()
+
+
+def test_to_qimage_keeps_colors():
+    """OpenCV(BGR) 사진의 색이 화면에서도 같다. (파랑이 빨강으로 바뀌지 않는다)"""
+    from vision_inspection.widgets import to_qimage
+
+    QApplication.instance() or QApplication([])
+    frame = np.zeros((4, 6, 3), np.uint8)
+    frame[:, :] = (255, 0, 0)  # BGR 에서 파랑
+    c = to_qimage(frame).pixelColor(0, 0)
+    assert (c.red(), c.green(), c.blue()) == (0, 0, 255)
+
+
+def test_fit_size_keeps_aspect_and_never_enlarges():
+    from vision_inspection.workers import fit_size
+
+    img = np.zeros((540, 960, 3), np.uint8)
+    assert fit_size(img, (480, 480)).shape[:2] == (270, 480)  # 비율 유지
+    assert fit_size(img, (2000, 2000)) is img                  # 키우지 않는다
+    assert fit_size(img, None) is img

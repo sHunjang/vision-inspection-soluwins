@@ -1,4 +1,7 @@
 """샘플 영상 파일로 5면 동시 촬영과 고장 대응을 시험한다."""
+import threading
+import time
+
 import cv2
 import numpy as np
 import pytest
@@ -152,3 +155,33 @@ def test_connection_opened_after_close_is_dropped(monkeypatch, video):
     gate.set()
     cams._connecting["front"].join()
     assert "front" not in cams.caps
+
+
+def test_capture_face_reads_only_that_face(video):
+    """미리보기용: 한 면만 따로 찍는다. 설정에 없는 면은 '카메라 없음'."""
+    cams = CameraSet({"front": video})
+    for _ in range(50):  # 배경에서 연결될 때까지
+        frame, _ = cams.capture_face("front")
+        if frame is not None:
+            break
+        time.sleep(0.05)
+    assert frame is not None and frame.shape[:2] == (48, 64)
+    assert cams.capture_face("back") == (None, "카메라 없음")
+    cams.close()
+
+
+def test_close_waits_for_face_being_read(video):
+    """한 면을 읽는 중에 닫아도 읽던 카메라를 먼저 끝내고 닫는다 (읽는 도중 해제로 죽지 않게)."""
+    cams = CameraSet({"front": video})
+    for _ in range(50):
+        if cams.capture_face("front")[0] is not None:
+            break
+        time.sleep(0.05)
+    done = []
+    with cams._face_lock("front"):  # 읽는 중이라고 본다
+        t = threading.Thread(target=lambda: (cams.close(), done.append(1)))
+        t.start()
+        time.sleep(0.2)
+        assert not done  # 읽기가 끝날 때까지 닫지 않는다
+    t.join(timeout=3)
+    assert done and not cams.caps
